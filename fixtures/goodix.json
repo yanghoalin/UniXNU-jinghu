@@ -1,0 +1,37 @@
+{
+  "firmware": {
+    "pid": "7997F",
+    "ic": "BERLIN",
+    "sections": 20,
+    "bytes": 274944,
+    "legacy_bus_byte": 0,
+    "legacy_interpretation": "I2C",
+    "device_tree_bus": "SPI",
+    "bus_label_conflict": true
+  },
+  "configs": [
+    {
+      "ic": "Berlin",
+      "pid": "7997F",
+      "type": 1,
+      "sensor": 255,
+      "config_id": "0x69236bc0",
+      "old_header_match": false,
+      "config_bytes": 2334,
+      "bundle_version": "7"
+    },
+    {
+      "ic": "Berlin",
+      "pid": "7997F",
+      "type": 1,
+      "sensor": 255,
+      "config_id": "0x69236c12",
+      "old_header_match": false,
+      "config_bytes": 2334,
+      "bundle_version": "7"
+    }
+  ],
+  "device_config_id": null,
+  "raw_mode_on_device": null,
+  "configuration_writes": false
+}

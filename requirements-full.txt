@@ -1,0 +1,7 @@
+# Recorded Python package versions for check.py --full on Windows / Python 3.13
+ziglang==0.14.1
+capstone==5.0.9
+pyelftools==0.33
+lief==0.16.4
+lz4==4.3.2
+protobuf==7.37.1

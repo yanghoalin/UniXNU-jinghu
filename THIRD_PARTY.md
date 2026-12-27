@@ -1,0 +1,16 @@
+# 来源与许可范围
+
+本项目的原创代码、测试和文档使用 [MIT 许可](LICENSE)。UniXNU-jinghu 是独立的社区研究项目，与上游团队和设备厂商没有隶属关系。
+
+[依赖表](sources.json)给出仓库地址及精确提交。[移植评估](docs/inspection.md)标注对照代码与机型资料。测试在开发者本机取得下列输入，各自保留原许可和署名。
+
+| 外部来源 | 用途 |
+|---|---|
+| [UniXNU](https://github.com/UniXNU/UniXNU) 及其子模块 | 解析板级配置、设备树、启动程序和补丁序列 |
+| [玄戒 O1 公共层](https://github.com/liang1228/UniXNU-xring-o1-common) | 处理器实现、外设公共逻辑及主机测试 |
+| [Mu-XringO1](https://github.com/ayyy7128/Mu-XringO1)、[Project Mu](https://github.com/microsoft/mu_basecore) 与 [libfdt](https://github.com/devicetree-org/pylibfdt) | 固件接口、内存模型、显示与设备树解析。测试通过头文件引用 O1DynamicRam.h，其原许可为 BSD-2-Clause-Patent |
+| [sheng](https://github.com/UniXNU/UniXNU-sheng)、[violin](https://github.com/liang1228/UniXNU-violin) 和 [uefi-violin](https://github.com/liang1228/uefi-violin) | 同系统配置、补丁与交接协议的对照 |
+| [XNU](https://github.com/apple-oss-distributions/xnu)、相关开源组件与 [corecrypto-2023](https://github.com/ONLYA/corecrypto-2023) | 仅作本地输入，按各仓库和源文件的许可使用。构建目录可含上游源码片段和生成的补丁 |
+| [小米公开内核](https://github.com/MiCode/Xiaomi_Kernel_OpenSource) 与 [jinghu-linux](https://github.com/ayyy7128/jinghu-linux) | 对照触控与硬件信息 |
+
+[固件索引](proprietary-files.txt)只描述输入。小米固件、苹果系统、开发套件和其他专有材料均由使用者从有权使用的来源自行取得。仓库只提供元数据、测试数据和处理工具。请勿提交原始固件、设备转储、生成的第三方源码或构建产物。

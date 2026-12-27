@@ -1,0 +1,30 @@
+{
+  "vendor/firmware/BT_RAM_CODE_MT6639_x12_dx3_1_hdr.bin": {
+    "bytes": 740468,
+    "sha256": "0c1484edc0949e49ee175d23d8d7df17c4b5352c65fde23c9e2c27c9cb379285"
+  },
+  "vendor/firmware/WIFI_MT6639_PATCH_MCU_x12_dx3_1_hdr.bin": {
+    "bytes": 379936,
+    "sha256": "bd87faeb92fffae842f571c6c3ef750a327b1d38f471a62d534b9c1dc7cd2b3c"
+  },
+  "vendor/firmware/WIFI_RAM_CODE_MT6639_x12_dx3_1.bin": {
+    "bytes": 1596880,
+    "sha256": "1c38695683c77ddf48e7c87090d3ef159772da0afbfc6b1a868c8e4d5c547f0a"
+  },
+  "vendor/firmware/mali_csffw.bin": {
+    "bytes": 307200,
+    "sha256": "30f1a912a6bc507b1e562e91755aeffd1184a7cb73793dc5b9e24edfbe08b181"
+  },
+  "odm/firmware/goodix_cfg_group_jinghu_csot.bin": {
+    "bytes": 2473,
+    "sha256": "f9b2adfae9ea951aa00a5f801190b9b19633e87f29098ae7e3edb7c2f196ece6"
+  },
+  "odm/firmware/goodix_cfg_group_jinghu_csot_1.bin": {
+    "bytes": 2473,
+    "sha256": "6f888f69d0cfd697f4e3ececde724e080287dbd0452f6ffd39c1b0aee908122a"
+  },
+  "odm/firmware/goodix_firmware_jinghu_csot.bin": {
+    "bytes": 274944,
+    "sha256": "3ca1ef1989d6c28acfe41b9f493b0e1241d818878067c02de9421d4ed2579b2a"
+  }
+}

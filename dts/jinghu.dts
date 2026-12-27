@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+/dts-v1/;
+/include/ "xring-o1.dtsi"
+
+/ {
+    model = "XiaoMi Xring_o1 O80 PAD";
+    compatible = "XiaoMi,Xring_o1-o80-pad", "xring,o1";
+
+    // Host-only overlap of the two bank-1 descriptions. Not a live RAM map.
+    memory@110000000 {
+        device_type = "memory";
+        reg = <0x1 0x10000000 0x0 0xe0000000>;
+    };
+
+    soc {
+        // Preserve the O80 SPI endpoint for analysis. No IRQ, GPIO or rail writes.
+        jinghu_spi9: spi@e1507000 {
+            compatible = "xring,dw-apb-ssi";
+            reg = <0 0xe1507000 0 0x1000>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            interrupts = <0 44 4>, <0 45 4>;
+            status = "disabled";
+            touchscreen@0 {
+                compatible = "xiaomi,touch-spi";
+                reg = <0>;
+                spi-max-frequency = <25000000>;
+                goodix,panel-max-x = <21360>;
+                goodix,panel-max-y = <32000>;
+                goodix,support-super-resolution = <10>;
+                goodix,panel-max-p = <8192>;
+                goodix,panel-max-w = <255>;
+                goodix,pen-enable;
+                status = "disabled";
+            };
+        };
+    };
+};

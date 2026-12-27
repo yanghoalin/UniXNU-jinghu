@@ -1,0 +1,62 @@
+{
+  "UniXNU": {
+    "git": "https://github.com/UniXNU/UniXNU.git",
+    "commit": "ef97191f9624513d043f72de91f778d8e3f4f3d3"
+  },
+  "UniXNU-xring-o1-common": {
+    "git": "https://github.com/liang1228/UniXNU-xring-o1-common.git",
+    "commit": "42939304126d8d211d0a5f234c2f0ec7cd6487be"
+  },
+  "Mu-XringO1": {
+    "git": "https://github.com/ayyy7128/Mu-XringO1.git",
+    "commit": "d2056215c99dee6fc2facd9a0a2dd2490889603b"
+  },
+  "UniXNU-violin": {
+    "git": "https://github.com/liang1228/UniXNU-violin.git",
+    "commit": "a098e1f93b9424e20e7449a4d91c9d0248af3c5b"
+  },
+  "uefi-violin": {
+    "git": "https://github.com/liang1228/uefi-violin.git",
+    "commit": "3d3c271134112473363ab51a3f62996f451a2383"
+  },
+  "UniXNU-sheng-v1": {
+    "git": "https://github.com/UniXNU/UniXNU-sheng.git",
+    "commit": "57c106525f340cb869d4f6f98501bc7a1fcbc054"
+  },
+  "xnu": {
+    "git": "https://github.com/apple-oss-distributions/xnu.git",
+    "commit": "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+  },
+  "edk2": {
+    "git": "https://github.com/microsoft/mu_basecore.git",
+    "commit": "cfb93724a06ff86ff5ba971413368a7809ee42a5"
+  },
+  "libpthread": {
+    "git": "https://github.com/apple-oss-distributions/libpthread.git",
+    "commit": "1f4f5265b319111142f1bf3a27d4484ef5a98314"
+  },
+  "IOStorageFamily": {
+    "git": "https://github.com/apple-oss-distributions/IOStorageFamily.git",
+    "commit": "7edb88fbae296fb7c8ce2f64e115e116e566d51c"
+  },
+  "IOHIDFamily": {
+    "git": "https://github.com/apple-oss-distributions/IOHIDFamily.git",
+    "commit": "e31e90a24c27ad6cbe981650d12a1a4124065b03"
+  },
+  "libdispatch": {
+    "git": "https://github.com/apple-oss-distributions/libdispatch.git",
+    "commit": "701f4d1a24ae9c6863901bbbb22624b7d1b87321"
+  },
+  "libplatform": {
+    "git": "https://github.com/apple-oss-distributions/libplatform.git",
+    "commit": "b7ed7cf5cf7dd12b98672435db2225a860f199d8"
+  },
+  "corecrypto-2023": {
+    "git": "https://github.com/ONLYA/corecrypto-2023.git",
+    "commit": "11fba65b12d8830630e248dfa8344caf8b065f26"
+  },
+  "AvailabilityVersions": {
+    "git": "https://github.com/apple-oss-distributions/AvailabilityVersions.git",
+    "commit": "149b1777f3e8c2133042d8e188f72e3adf6a7110"
+  }
+}

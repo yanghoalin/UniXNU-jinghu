@@ -1,0 +1,424 @@
+{
+  "build": "OS4.0.6.0.XOXCNXM",
+  "vendor_boot_sha256": "da15c63ce628daa8a1124c66cca5db0247e052ed79d67e5b2b62ee20c005dcb8",
+  "dtbo_sha256": "c551bbd26b26d1108dec9ca08f22f386774eb92fab8a325f19498500a5beda1f",
+  "base_sha256": "71c02bc5589d64a27372639be9b9271d6db610c13738fc10de5e7dd688a530f8",
+  "overlay_sha256": "25b0b65eb41dfff75dabb31118c206ba4119d90fa6716bb5f285a59e886c24c3",
+  "overlay_id": "0x9080101",
+  "overlay_index": 6,
+  "overlay_count": 8,
+  "model": "XiaoMi Xring_o1 O80 PAD",
+  "compatible": "XiaoMi,Xring_o1-o80-pad",
+  "cpu_ids": [
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      256
+    ],
+    [
+      0,
+      512
+    ],
+    [
+      0,
+      768
+    ],
+    [
+      0,
+      1024
+    ],
+    [
+      0,
+      1280
+    ],
+    [
+      0,
+      1536
+    ],
+    [
+      0,
+      1792
+    ],
+    [
+      0,
+      2048
+    ],
+    [
+      0,
+      2304
+    ]
+  ],
+  "psci": "smc",
+  "timer_interrupts": [
+    1,
+    13,
+    261896,
+    1,
+    14,
+    261896,
+    1,
+    11,
+    261896,
+    1,
+    10,
+    261896
+  ],
+  "gic": [
+    [
+      3955228672,
+      3955294208
+    ],
+    [
+      3955752960,
+      3958374400
+    ]
+  ],
+  "stride": [
+    0,
+    262144
+  ],
+  "banks": [
+    [
+      0,
+      3221225472
+    ],
+    [
+      4294967296,
+      8589934592
+    ],
+    [
+      34359738368,
+      35433480192
+    ]
+  ],
+  "fixed_reserved": {
+    "rsv_mem_zero@0": [
+      [
+        0,
+        2097152
+      ]
+    ],
+    "rsv_mem_pvmfw@35180000": [
+      [
+        890765312,
+        891813888
+      ]
+    ],
+    "rsv_mem_isp_aoc@35280000": [
+      [
+        891813888,
+        896008192
+      ]
+    ],
+    "rsv_mem_teeos@35680000": [
+      [
+        896008192,
+        1097334784
+      ]
+    ],
+    "rsv_mem_adsp_image@41680000": [
+      [
+        1097334784,
+        1107820544
+      ]
+    ],
+    "rsv_mem_xspm@42080000": [
+      [
+        1165492224,
+        1178075136
+      ]
+    ],
+    "rsv_mem_xsps@42480000": [
+      [
+        1112014848,
+        1116209152
+      ]
+    ],
+    "rsv_mem_bl31@42880000": [
+      [
+        1116209152,
+        1120403456
+      ]
+    ],
+    "rsv_mem_xhee@70010000": [
+      [
+        1879113728,
+        1946222592
+      ]
+    ],
+    "rsv_mem_log@43480000": [
+      [
+        1128792064,
+        1139277824
+      ]
+    ],
+    "rsv_mem_sec_sensorhub@43e80000": [
+      [
+        1139277824,
+        1154482176
+      ]
+    ],
+    "rsv_mem_ns_sensorhub@44d00000": [
+      [
+        1154482176,
+        1162346496
+      ]
+    ],
+    "rsv_mem_xrse@45480000": [
+      [
+        1162346496,
+        1164443648
+      ]
+    ],
+    "rsv_mem_sec_lpctrl@45680000": [
+      [
+        1164443648,
+        1165492224
+      ]
+    ],
+    "rsv_mem_adsp_run@48780000": [
+      [
+        1205338112,
+        1226309632
+      ]
+    ],
+    "rsv_mem_adsp_share@49180000": [
+      [
+        1226309632,
+        1228406784
+      ]
+    ],
+    "rsv_mem_m85_image@49380000": [
+      [
+        1228406784,
+        1230503936
+      ]
+    ],
+    "rsv_mem_dpu_hdcp@4a380000": [
+      [
+        1245184000,
+        1245511680
+      ]
+    ],
+    "rsv_mem_ufs_param@70001000": [
+      [
+        1879052288,
+        1879056384
+      ]
+    ],
+    "rsv_mem_sec_isp_load@bf3fe000": [
+      [
+        3208634368,
+        3221217280
+      ]
+    ],
+    "rsv_mem_sec_region@bfffe000": [
+      [
+        3221217280,
+        3221225472
+      ]
+    ],
+    "rsv_mem_dpu_logo@20000000": [
+      [
+        606076928,
+        874512384
+      ]
+    ],
+    "rsv_mem_pstore@a0000000": [
+      [
+        2684354560,
+        2685403136
+      ]
+    ],
+    "rsv_mem_tee@a0a00000": [
+      [
+        2694840320,
+        2699034624
+      ]
+    ],
+    "rsv_mem_secure_dtb@a1000000": [
+      [
+        2701131776,
+        2701393920
+      ]
+    ],
+    "linux,cma": [
+      [
+        1602224128,
+        1715470336
+      ]
+    ]
+  },
+  "dynamic_reserved": [
+    "rsv_mem_wifi_mcu_emi",
+    "rsv_mem_wifi_reserve",
+    "rsv_mem_wifi_page_pool",
+    "xring_pvm",
+    "xring_npu_dym_run",
+    "xring_isp_faceid",
+    "xring_tui_display",
+    "xring_tui_font",
+    "xring_heap_cpa",
+    "xring_heap_drm"
+  ],
+  "dynamic_limits": {
+    "rsv_mem_wifi_mcu_emi": {
+      "allowed": [
+        0,
+        4294967296
+      ],
+      "bytes": 12582912,
+      "alignment": 16777216
+    },
+    "rsv_mem_wifi_reserve": {
+      "allowed": [
+        0,
+        4294967296
+      ],
+      "bytes": 28311552,
+      "alignment": 16777216
+    },
+    "rsv_mem_wifi_page_pool": {
+      "allowed": [
+        0,
+        4294967296
+      ],
+      "bytes": 88080384,
+      "alignment": 16777216
+    },
+    "xring_pvm": {
+      "allowed": [
+        0,
+        35433480192
+      ],
+      "bytes": 4194304,
+      "alignment": null
+    },
+    "xring_npu_dym_run": {
+      "allowed": [
+        0,
+        4294967296
+      ],
+      "bytes": 33554432,
+      "alignment": null
+    },
+    "xring_isp_faceid": {
+      "allowed": [
+        0,
+        35433480192
+      ],
+      "bytes": 251658240,
+      "alignment": null
+    },
+    "xring_tui_display": {
+      "allowed": [
+        0,
+        35433480192
+      ],
+      "bytes": 62914560,
+      "alignment": null
+    },
+    "xring_tui_font": {
+      "allowed": [
+        0,
+        35433480192
+      ],
+      "bytes": 20971520,
+      "alignment": null
+    },
+    "xring_heap_cpa": {
+      "allowed": [
+        0,
+        35433480192
+      ],
+      "bytes": 268435456,
+      "alignment": null
+    },
+    "xring_heap_drm": {
+      "allowed": [
+        0,
+        35433480192
+      ],
+      "bytes": 79691776,
+      "alignment": null
+    }
+  },
+  "disabled_borders": [
+    "border_prot_mem1",
+    "border_prot_mem2",
+    "border_prot_mem3",
+    "border_prot_mem4",
+    "border_prot_mem5",
+    "border_prot_mem6"
+  ],
+  "ufs": [
+    [
+      3785621504,
+      3785633792
+    ],
+    [
+      3785633792,
+      3785646080
+    ],
+    [
+      3785687040,
+      3785691136
+    ],
+    [
+      3785359360,
+      3785621504
+    ]
+  ],
+  "spi": [
+    [
+      3780145152,
+      3780149248
+    ]
+  ],
+  "spi_irq": [
+    0,
+    44,
+    4,
+    0,
+    45,
+    4
+  ],
+  "clock_max": 25000000,
+  "gpio_bank": [
+    3758145792,
+    128
+  ],
+  "gpio_lines": {
+    "cs": "GPIO_080",
+    "irq": "GPIO_076",
+    "reset": "GPIO_074"
+  },
+  "touch": {
+    "panel-max-x": 21360,
+    "panel-max-y": 32000,
+    "panel-max-p": 8192,
+    "panel-max-w": 255,
+    "support-super-resolution": 10
+  },
+  "panels": [
+    [
+      "xiaomi o80 42 02 0b cmd mode dsc dualdsi panel",
+      "dsi_cmd_mode"
+    ],
+    [
+      "xiaomi o80 42 02 0a cmd mode dsc dualdsi panel",
+      "dsi_cmd_mode"
+    ],
+    [
+      "xiaomi o80 42 02 0a cmd mode dsc dualdsi panel",
+      "dsi_cmd_mode"
+    ],
+    [
+      "xiaomi o80 42 02 0a cmd mode dsc dualdsi panel",
+      "dsi_cmd_mode"
+    ]
+  ]
+}

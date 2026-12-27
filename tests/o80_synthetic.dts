@@ -1,0 +1,25 @@
+// Host-only fixture for handoff testing. No device boot instructions.
+/dts-v1/;
+/memreserve/ 0x05000000 0x00040000;
+/ {
+    compatible = "XiaoMi,Xring_o1-o80-pad";
+    #address-cells = <2>;
+    #size-cells = <2>;
+    memory@0 {
+        device_type = "memory";
+        reg = <0 0 0 0xc0000000>, <1 0 2 0>, <8 0 0 0x40000000>;
+    };
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        display@24200000 { reg = <0 0x24200000 0 0x10000000>; };
+        virtual-hole@140000000 { reg = <1 0x40000000 0 0x1000>; };
+        ignored@220000000 { status = "disabled"; reg = <2 0x20000000 0 0x200000>; };
+        dynamic { size = <0 0x8000000>; };
+    };
+    chosen {
+        linux,initrd-start = <0 0x0a000000>;
+        linux,initrd-end = <0 0x0c000000>;
+    };
+};

@@ -1,0 +1,5 @@
+[[source]]
+kind = "soc"
+name = "xring-o1"
+git = "https://github.com/liang1228/UniXNU-xring-o1-common.git"
+commit = "42939304126d8d211d0a5f234c2f0ec7cd6487be"

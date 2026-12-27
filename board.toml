@@ -1,0 +1,52 @@
+schema_version = 2
+
+[board]
+# Staging profile. Let upstream refuse build, bootimg and release until hardware gates close.
+example = true
+name = "jinghu"
+soc = "XRING O1"
+description = "Xiaomi Pad 7 Ultra O80 12 GiB - host validation only"
+kit = "jinghu"
+soc_source = "xring-o1"
+os_profile = "macos-27.3-26C5035r"
+
+[arch]
+page_size = 16384
+
+[components]
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "GopFramebuffer"]
+
+[kernel]
+defconfig = "jinghu_macos_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/xring-o1.config", "os:configs/macos.config"]
+patch_series = ["arch:patches/xnu/series", "device:patches/xnu/series", "device:build/os/series"]
+
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "build-libpthread-kernel.py",
+]
+
+[device_tree]
+source = "device:dts/jinghu.dts"
+include_dirs = ["soc:dts"]
+
+[payload]
+# Offline ADT fixture, not the installed RAM size or a claim of allocatable RAM.
+dram_size = "0xe0000000"
+title = "jinghu offline bring-up"
+kernel_args = ["-v", "timebase-hz=24000000"]
+
+[payload.adt]
+chip_id = "6050"
+unique_chip_id = "required"
+owned_memory_size = "0xc0000000"
+psci_method = "smc"
+
+[adt.defaults.u32]
+sleep-disabled = 1
+
+[package.defconfig]
+"macos-27.3-26C5035r" = "jinghu_macos_defconfig"

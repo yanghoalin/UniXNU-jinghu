@@ -1,0 +1,47 @@
+[device]
+codename = "jinghu"
+ram_gib = 12
+storage_gb = 512
+hyperos_major = 4
+hyperos_version = "4.0.6.0"
+
+[firmware]
+build = "OS4.0.6.0.XOXCNXM"
+android_major = 17
+source = "https://xmfirmwareupdater.com/hyperos/jinghu/stable/OS4.0.6.0.XOXCNXM/"
+
+[reference]
+uefi_revision = "d205621"
+violin_revision = "a098e1f"
+bank1_start = 0x100000000
+bank1_end = 0x300000000
+tail_reserved_bytes = 8192
+
+[verification]
+exact_build_known = true
+live_memory_map_checked = false
+partition_layout_checked = false
+boot_tested = false
+
+[observed]
+model = "25032RP42C"
+kernel = "6.18.21"
+android_page_bytes = 4096
+memtotal_kib = 11837944
+gpu = "Mali-G925-Immortalis"
+touch = "goodix_ts"
+display_px = [2136, 3200]
+touch_max = [21359, 31999]
+touch_slots = 10
+live_firmware_hashes_verified = false
+
+[factory_package]
+file = "jinghu-ota_full-OS4.0.6.0.XOXCNXM-user-17.0-edf6d4521a.zip"
+size = 8662033919
+metadata_sha256 = "9c2c51cc94fbfdbdddb514f4e8b168f7c5936543c504c89550ab972ec4011baa"
+fully_reconstructed = ["vendor_boot", "dtbo"]
+selective = ["vendor", "odm"]
+firmware_files_checked = 7
+violin_matching_files = 4
+whole_zip_verified = false
+signature_verified = false
