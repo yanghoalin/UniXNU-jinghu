@@ -1,0 +1,50 @@
+name: ARM64 UEFI pair
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [bringup/xnu-link]
+    paths: ['.github/workflows/uefi-pair.yml', 'firmware/edk/**', 'tests/test_efi_pair.py', 'sources.json']
+
+permissions:
+  contents: read
+
+jobs:
+  modules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: device
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: device
+          persist-credentials: false
+      - name: Check firmware sources and the optional menu
+        run: |
+          python3 -m unittest discover -s tests -p test_efi_pair.py
+          python3 -m firmware.edk.inputs --fetch --stage build/efi-src
+          python3 -m firmware.edk.pair
+      - name: Prepare ARM64 tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-18 llvm-18 lld-18 nasm uuid-dev
+      - name: Link and inspect the application and driver
+        run: |
+          set -euo pipefail
+          export CLANG_BIN=/usr/lib/llvm-18/bin/
+          export UNIXNU_EDK2="$GITHUB_WORKSPACE/jinghu-work/repos/edk2-uefi"
+          export UNIXNU_BUILD_DIR="$PWD/build/edk-output"
+          export JOBS=4
+          bash build/efi-src/build.sh -b RELEASE -t CLANGPDB > build/edk.log 2>&1 || {
+            tail -n 65 build/edk.log
+            exit 1
+          }
+          files="$UNIXNU_BUILD_DIR/Build/UniXNU/RELEASE_CLANGPDB/AARCH64"
+          python3 -m firmware.edk.pair --directory "$files" | tee build/efi-pair.json
+          echo '### ARM64 UEFI modules only' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' build/efi-pair.json >> "$GITHUB_STEP_SUMMARY"
