@@ -140,6 +140,24 @@ def prepare(jobs):
     return ctx, modules, plan
 
 
+def target_flag(record):
+    """Read Clang -MJ fragments, where -D and the name may be separate arguments."""
+    args = json.loads(record.strip().removesuffix(","))["arguments"]
+    require(isinstance(args, list) and all(isinstance(x, str) for x in args), "Compiler arguments")
+    flags = []
+    it = iter(args)
+    for token in it:
+        if token in ("-D", "-U"):
+            token += next(it, "")
+        if token.startswith(("-DXNU_TARGET_OS_", "-UXNU_TARGET_OS_")):
+            flags.append(token)
+    require(
+        flags and set(flags) <= {"-DXNU_TARGET_OS_OSX", "-DXNU_TARGET_OS_OSX=1"},
+        f"Expected only the macOS target define, got {flags!r}",
+    )
+    return flags[-1]
+
+
 def verify_reader(native):
     """Run the pinned firmware parser over this same file as well as its own negative cases."""
     script = sources.CORE / "drivers/DarwinBoot/Test/test-kernel-parser.py"
@@ -168,10 +186,15 @@ def link(ctx, modules):
             require(handle.read(8) == b"!<arch>\n", f"Archive format: {name}")
         sizes[archive.name] = archive.stat().st_size
     record = native.parent / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
-    require("-DXNU_TARGET_OS_OSX" in record.read_text(encoding="utf8"), "Missing macOS compile flag")
     print("Linked XNU:", json.dumps(result, sort_keys=True), flush=True)
     verify_reader(native)
-    return {"kernel": result, "archives": sizes, "darwinboot_parser_accepted": True}
+    target = target_flag(record.read_text(encoding="utf8"))
+    return {
+        "kernel": result,
+        "archives": sizes,
+        "darwinboot_parser_accepted": True,
+        "iokit_target": target,
+    }
 
 
 def main():
