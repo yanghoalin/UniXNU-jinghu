@@ -23,6 +23,33 @@ APP_INF = "UniXNUPkg/Application/UniXNU/UniXNU.inf"
 DRIVER_INF = "DarwinBootPkg/Driver/DarwinBoot.inf"
 
 
+def fixture_fdf():
+    """A standalone FV with the menu's two file types. No FD, reset vector or board regions."""
+    return """[FV.JHPAIR]
+  BlockSize = 0x1000
+  NumBlocks = 0
+  FvAlignment = 8
+  ERASE_POLARITY = 1
+  READ_ENABLED_CAP = TRUE
+  READ_STATUS = TRUE
+  INF @DRIVER@
+  INF @APP@
+
+[Rule.Common.UEFI_DRIVER]
+  FILE DRIVER = $(NAMED_GUID) {
+    DXE_DEPEX DXE_DEPEX Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+    UI STRING="$(MODULE_NAME)" Optional
+  }
+
+[Rule.Common.UEFI_APPLICATION]
+  FILE APPLICATION = $(NAMED_GUID) {
+    UI STRING="$(MODULE_NAME)" Optional
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+  }
+""".replace("@DRIVER@", DRIVER_INF).replace("@APP@", APP_INF)
+
+
 def module(parent, path, fetch=False):
     mode, kind, revision, _ = git(parent, "ls-tree", "HEAD", "--", path).split()
     require((mode, kind) == ("160000", "commit"), f"Invalid gitlink: {path}")
@@ -62,7 +89,10 @@ def stage(directory):
     text = dsc.read_text(encoding="utf8")
     require(text.count("[Components]") == 1 and DRIVER_INF not in text, "Unexpected package layout")
     # Keep the upstream stand-alone test modules, as build.sh collects them as well.
+    require(text.count("[Defines]") == 1 and "FLASH_DEFINITION" not in text, "Unexpected FV definition")
+    text = text.replace("[Defines]", "[Defines]\n  FLASH_DEFINITION = UniXNUPkg/JhPair.fdf")
     dsc.write_text(text.replace("[Components]", "[Components]\n  " + DRIVER_INF), encoding="utf8")
+    (dsc.parent / "JhPair.fdf").write_text(fixture_fdf(), encoding="utf8")
     require((directory / DRIVER_INF).is_file() and (directory / APP_INF).is_file(), "Missing module")
 
 

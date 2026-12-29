@@ -10,7 +10,9 @@ on:
       - 'tests/test_native_kernel.py'
       - 'configs/**'
       - 'patches/**'
-      - '*.toml'
+      - 'board.toml'
+      - 'target.toml'
+      - 'feeds.toml'
       - 'sources.json'
       - 'unixnu.lock'
 

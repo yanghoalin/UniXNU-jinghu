@@ -45,6 +45,6 @@ jobs:
             exit 1
           }
           files="$UNIXNU_BUILD_DIR/Build/UniXNU/RELEASE_CLANGPDB/AARCH64"
-          python3 -m firmware.edk.pair --directory "$files" | tee build/efi-pair.json
-          echo '### ARM64 UEFI modules only' >> "$GITHUB_STEP_SUMMARY"
+          python3 -m firmware.edk.pair --directory "$files" --volume "$files/../FV/JHPAIR.Fv" | tee build/efi-pair.json
+          echo '### ARM64 UEFI modules in an isolated test FV only' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/efi-pair.json >> "$GITHUB_STEP_SUMMARY"

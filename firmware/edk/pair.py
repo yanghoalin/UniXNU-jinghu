@@ -12,6 +12,7 @@ from tools.sources import CORE
 from tools.validation import require
 
 from .inputs import APP_INF, DARWIN, DRIVER_INF, MENU, MENU_COMMIT, inputs
+from .volume import verify_volume
 
 
 def read(path):
@@ -87,7 +88,8 @@ def pe_info(data, subsystem, protocol):
     }
 
 
-def report(directory=None):
+def report(directory=None, volume=None):
+    require(directory or not volume, "Volume verification needs the individual executables")
     inputs()
     app, protocol = menu_info()
     result = {
@@ -95,18 +97,29 @@ def report(directory=None):
         "application_guid": str(app),
         "protocol": str(protocol),
         "menu_enabled_by_default": False,
-        "firmware_volume_built": False,
+        "test_volume_verified": False,
+        "board_firmware_built": False,
         "device_booted": False,
     }
     if directory:
+        application = (directory / "UniXNU.efi").read_bytes()
+        driver = (directory / "DarwinBoot.efi").read_bytes()
         result["modules"] = {
-            name: pe_info((directory / name).read_bytes(), kind, protocol)
-            for name, kind in [("UniXNU.efi", 10), ("DarwinBoot.efi", 11)]
+            "UniXNU.efi": pe_info(application, 10, protocol),
+            "DarwinBoot.efi": pe_info(driver, 11, protocol),
         }
+        if volume:
+            (file_id,) = re.findall(r"FILE_GUID\s*=\s*([0-9A-Fa-f-]+)", read(CORE / DARWIN / DRIVER_INF))
+            result["test_volume"] = verify_volume(
+                volume.read_bytes(), {app: (9, application), UUID(file_id): (7, driver)}
+            )
+            result["test_volume_verified"] = True
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path)
-    print(json.dumps(report(parser.parse_args().directory), indent=2))
+    parser.add_argument("--volume", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(report(args.directory, args.volume), indent=2))
