@@ -11,16 +11,21 @@ from .upstream import cli, config, devicetree, kernel
 from .validation import require
 
 
-def configure(out):
+def context_factory(out, references):
     stage_os.stage(CORE, out / "os")
     flags = ["-D", str(ROOT), "--out", str(out / "unixnu"), "--local-module", f"soc:xring-o1={SOC}"]
-    for name in sorted(pins().keys() - BOARD_REPOS):
+    for name in sorted(references):
         flags.extend(["--local-module", f"refer:{name}={REPOS / name}"])
 
     def context(command, *args):
         return cli.Context(cli.parser().parse_args([command, *args, *flags]))
 
     cli.cmd_defconfig(context("defconfig", "jinghu_macos_defconfig"))
+    return context
+
+
+def configure(out):
+    context = context_factory(out, pins().keys() - BOARD_REPOS)
     ctx = context("status", "--json")
     with contextlib.redirect_stdout(io.StringIO()) as captured:
         cli.cmd_status(ctx)

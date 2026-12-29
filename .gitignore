@@ -1,4 +1,6 @@
 /build/
+/.cache/
+*.macho
 /out/
 /private/
 /local.toml

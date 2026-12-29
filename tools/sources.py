@@ -74,13 +74,25 @@ def verify(folder, expected):
         raise ValueError(f"{folder.name}: tracked files differ from the pinned tree, left unchanged")
 
 
-def check():
+def selection(scope):
     repos = pins()
     check_locks(repos)
+    if scope == "ram":
+        return {"Mu-XringO1": repos["Mu-XringO1"]}, []
+    if scope == "kernel":
+        names = (repos.keys() - BOARD_REPOS - {"edk2"}) | {CORE.name, SOC.name}
+        return ({n: repos[n] for n in sorted(names)}, [(CORE, path) for path in SUBMODULES])
+    if scope != "full":
+        raise ValueError(f"Unknown source selection: {scope}")
+    return repos, DEPENDENCIES
+
+
+def check(scope="full"):
+    repos, dependencies = selection(scope)
     for name, spec in repos.items():
         verify(REPOS / name, spec["commit"])
     modules = {}
-    for parent, path in DEPENDENCIES:
+    for parent, path in dependencies:
         mode, kind, sha, _ = git(parent, "ls-tree", "HEAD", "--", path).split()
         if (mode, kind) != ("160000", "commit"):
             raise ValueError(f"Not a pinned submodule: {path}")
@@ -117,25 +129,24 @@ def fetch_source(name, spec):
         destination.rename(final)
 
 
-def fetch_missing(ram_only=False):
-    repos = pins()
-    check_locks(repos)
+def fetch_missing(scope="full"):
+    repos, dependencies = selection(scope)
     REPOS.mkdir(parents=True, exist_ok=True)
-    if ram_only:
-        fetch_source("Mu-XringO1", repos["Mu-XringO1"])
-        return
     for name, spec in repos.items():
         fetch_source(name, spec)
-    for parent, path in DEPENDENCIES:
+    for parent, path in dependencies:
         dest = parent / path
         if not dest.exists() or not any(dest.iterdir()):
             git(parent, "submodule", "update", "--init", "--checkout", "--depth=1", "--", path)
-    check()
+    check(scope)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ram-only", action="store_true", help="Fetch Mu-XringO1 only")
+    selection_args = parser.add_mutually_exclusive_group()
+    selection_args.add_argument("--ram-only", dest="scope", action="store_const", const="ram")
+    selection_args.add_argument("--kernel-only", dest="scope", action="store_const", const="kernel")
+    parser.set_defaults(scope="full")
     args = parser.parse_args()
-    fetch_missing(args.ram_only)
-    print("Mu-XringO1 is present." if args.ram_only else "All pinned inputs are present.")
+    fetch_missing(args.scope)
+    print(f"Pinned inputs verified ({args.scope}).")

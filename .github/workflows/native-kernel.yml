@@ -1,0 +1,66 @@
+name: Native XNU link
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [bringup/xnu-link]
+    paths:
+      - '.github/workflows/native-kernel.yml'
+      - 'tools/**'
+      - 'tests/test_native_kernel.py'
+      - 'configs/**'
+      - 'patches/**'
+      - '*.toml'
+      - 'sources.json'
+      - 'unixnu.lock'
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      GIT_TERMINAL_PROMPT: "0"
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        working-directory: device
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: device
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+      - name: Select toolchain
+        run: |
+          set -eu
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          for tool in cmake ninja unifdef; do
+            if ! command -v "$tool"; then
+              brew install "$tool"
+              echo "$(brew --prefix "$tool")/bin" >> "$GITHUB_PATH"
+            fi
+          done
+      - name: Verify the pinned inputs and kernel plan
+        run: |
+          python3 -m unittest discover -s tests -p test_native_kernel.py
+          python3 tools/sources.py --kernel-only
+          python3 -m tools.native_kernel
+      - name: Build and inspect the native ARM64e executable
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 -u -m tools.native_kernel --link -j 3
+          echo '### Native XNU only' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No extensions prelinked. No image, device access or boot test.' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' build/kernel-link.json >> "$GITHUB_STEP_SUMMARY"
