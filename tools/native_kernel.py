@@ -7,6 +7,8 @@ import json
 import os
 import platform
 import struct
+import subprocess
+import sys
 from hashlib import sha256
 
 from . import sources, stage_cpu
@@ -34,25 +36,44 @@ def executable_info(data):
     )
     pos, end = 32, 32 + size
     require(end <= len(data) and count <= size // 8, "Mach-O load command table")
-    executable = []
+    regions = []
+    entry = None
     for _ in range(count):
         require(pos + 8 <= end, "Truncated load command")
         cmd, length = struct.unpack_from("<II", data, pos)
         require(length >= 8 and length % 8 == 0 and pos + length <= end, "Load command size")
         if cmd == 0x19:  # LC_SEGMENT_64
             require(length >= 72, "Short segment")
-            name, _, _, start, nbytes, _, prot, sections, _ = struct.unpack_from(
+            name, address, vsize, start, nbytes, _, prot, sections, _ = struct.unpack_from(
                 "<16s4Q4I", data, pos + 8
             )
-            require(start + nbytes <= len(data) and length == 72 + sections * 80, "Segment range")
+            require(
+                nbytes <= vsize and start + nbytes <= len(data) and length == 72 + sections * 80,
+                "Segment range",
+            )
             if prot & 4 and nbytes:
-                executable.append(name.rstrip(b"\0").decode("ascii"))
+                regions.append((address, nbytes, start, name.rstrip(b"\0").decode("ascii")))
+        elif cmd == 5:  # LC_UNIXTHREAD / ARM_THREAD_STATE64
+            require(entry is None and length == 288, "Invalid thread command")
+            require(struct.unpack_from("<II", data, pos + 8) == (6, 68), "Unexpected thread state")
+            entry = struct.unpack_from("<Q", data, pos + 272)[0]
         pos += length
-    require(pos == end and executable, "No code segment or incomplete table")
+    require(pos == end and regions, "No code segment or incomplete table")
+    require(entry is not None and entry % 4 == 0, "Missing or unaligned thread PC")
+    mapped = [
+        (name, offset + entry - base)
+        for base, size, offset, name in regions
+        if base <= entry and entry + 4 <= base + size
+    ]
+    require(len(mapped) == 1, "Entry must map to one file-backed code segment")
+    ((segment, entry_file_offset),) = mapped
     return {
         "format": "MH_EXECUTE",
         "arch": "arm64e",
-        "executable_segments": executable,
+        "executable_segments": [region[-1] for region in regions],
+        "entry_segment": segment,
+        "entry_pc": hex(entry),
+        "entry_file_offset": entry_file_offset,
         "bytes": len(data),
         "sha256": sha256(data).hexdigest(),
     }
@@ -98,7 +119,8 @@ def prepare(jobs):
     require(ctx.need_config()["XNU_BUILD_ARCHIVES"], "Archives disabled")
     patches = cli.patches.plan(ctx, modules)
     require(
-        len(patches) == TOTAL_PATCHES and len(kernel.archive_plan(ctx)) == len(ARCHIVES), "Unexpected build plan"
+        len(patches) == TOTAL_PATCHES and len(kernel.archive_plan(ctx)) == len(ARCHIVES),
+        "Unexpected build plan",
     )
     cpu = modules["driver", "ArmCpu"]
     staged = ctx.work / "staged/ArmCpu"
@@ -116,6 +138,14 @@ def prepare(jobs):
         "platform_sleep": False,
     }
     return ctx, modules, plan
+
+
+def verify_reader(native):
+    """Run the pinned firmware parser over this same file as well as its own negative cases."""
+    script = sources.CORE / "drivers/DarwinBoot/Test/test-kernel-parser.py"
+    require(native.stat().st_size <= 256 * 1024**2, "DarwinBoot file limit")
+    # -I ignores PYTHONOPTIMIZE, keeping all checks in the upstream harness active.
+    subprocess.run([sys.executable, "-I", "-B", str(script), str(native)], check=True, timeout=120)
 
 
 def link(ctx, modules):
@@ -139,7 +169,9 @@ def link(ctx, modules):
         sizes[archive.name] = archive.stat().st_size
     record = native.parent / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
     require("-DXNU_TARGET_OS_OSX" in record.read_text(encoding="utf8"), "Missing macOS compile flag")
-    return {"kernel": result, "archives": sizes}
+    print("Linked XNU:", json.dumps(result, sort_keys=True), flush=True)
+    verify_reader(native)
+    return {"kernel": result, "archives": sizes, "darwinboot_parser_accepted": True}
 
 
 def main():

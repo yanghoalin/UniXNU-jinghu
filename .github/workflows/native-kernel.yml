@@ -6,7 +6,13 @@ on:
     branches: [bringup/xnu-link]
     paths:
       - '.github/workflows/native-kernel.yml'
-      - 'tools/**'
+      - 'tools/native_kernel.py'
+      - 'tools/stage_*.py'
+      - 'tools/integration.py'
+      - 'tools/sources.py'
+      - 'tools/upstream.py'
+      - 'tools/validation.py'
+      - 'tools/patches.py'
       - 'tests/test_native_kernel.py'
       - 'configs/**'
       - 'patches/**'

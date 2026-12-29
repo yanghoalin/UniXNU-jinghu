@@ -10,6 +10,7 @@
 #endif
 
 extern void discard_arena(void);
+extern void replay_xnu(EFI_HANDLE, UNIXNU_CONFIG *, EFI_HANDLE, const char *);
 EFI_GUID gEfiFileInfoGuid = EFI_FILE_INFO_ID;
 EFI_GUID gEfiLoadedImageProtocolGuid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
 EFI_GUID gEfiSimpleFileSystemProtocolGuid = EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID;
@@ -27,6 +28,7 @@ typedef struct {
 } mock_volume;
 static mock_volume media[2];
 static EFI_LOADED_IMAGE_PROTOCOL self;
+static int fv;
 static unsigned scans;
 static int has_origin;
 static EFI_STATUS EFIAPI close_file(EFI_FILE_PROTOCOL *file) {
@@ -102,6 +104,8 @@ static EFI_STATUS EFIAPI handle(EFI_HANDLE h, EFI_GUID *id, VOID **out) {
         return EFI_SUCCESS;
     }
     assert(id == &gEfiSimpleFileSystemProtocolGuid);
+    if (h == &fv)
+        return EFI_UNSUPPORTED;
     for (size_t i = 0; i < 2; i++)
         if (h == media + i) {
             *out = &media[i].fs;
@@ -121,8 +125,7 @@ static EFI_STATUS EFIAPI list(EFI_LOCATE_SEARCH_TYPE type, EFI_GUID *kind, VOID 
 }
 static EFI_BOOT_SERVICES services = {.LocateHandleBuffer = list, .HandleProtocol = handle};
 EFI_BOOT_SERVICES *gBS = &services;
-static void scenario(int origin, const char *first, const char *second, int read_error, int expect,
-                     int invalid) {
+static void setup(int origin, const char *first, const char *second, int read_error) {
     memset(media, 0, sizeof(media));
     for (size_t i = 0; i < 2; i++) {
         media[i].fs.OpenVolume = open_volume;
@@ -137,6 +140,15 @@ static void scenario(int origin, const char *first, const char *second, int read
     has_origin = origin >= 0;
     self.DeviceHandle = has_origin ? media + origin : NULL;
     scans = 0;
+}
+static void check_closed(void) {
+    for (size_t i = 0; i < 2; i++)
+        assert(media[i].opens == media[i].closes);
+    discard_arena();
+}
+static void scenario(int origin, const char *first, const char *second, int read_error, int expect,
+                     int invalid) {
+    setup(origin, first, second, read_error);
     UNIXNU_CONFIG config;
     UniXNUConfigLoad(&self, &config);
     assert(!!config.Error[0] == invalid);
@@ -156,11 +168,19 @@ static void scenario(int origin, const char *first, const char *second, int read
         if (invalid)
             assert(media[0].reads == 1 && !media[1].reads);
     }
-    for (size_t i = 0; i < 2; i++)
-        assert(media[i].opens == media[i].closes);
-    discard_arena();
+    check_closed();
 }
-int main(void) {
+static void firmware_entry(const char *text, const char *args) {
+    setup(0, NULL, text, 0);
+    self.DeviceHandle = &fv;
+    UNIXNU_CONFIG config;
+    UniXNUConfigLoad(&self, &config);
+    assert(scans == 1 && !media[0].reads && media[1].reads == 1);
+    replay_xnu(&self, &config, media + 1, args);
+    check_closed();
+}
+int main(int argc, char **argv) {
+    assert(argc == 3);
     scenario(1, valid, valid, 0, 1, 0);
     scenario(0, NULL, valid, 0, 1, 0);
     scenario(-1, NULL, valid, 0, 1, 0);
@@ -168,7 +188,7 @@ int main(void) {
     scenario(-1, valid, valid, 1, 1, 0);
     scenario(0, malformed, valid, 0, -1, 1);
     scenario(-1, NULL, NULL, 0, -1, 0);
-    puts("PASS 7 EFI configuration cases: origin, enumeration, read error, invalid TOML, absent files; "
-         "read-only opens and exit only");
+    firmware_entry(argv[1], argv[2]);
+    puts("PASS 7 EFI configuration cases and 5 XNU dispatch cases using a test callback");
     return 0;
 }

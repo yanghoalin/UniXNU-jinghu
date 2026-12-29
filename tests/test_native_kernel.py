@@ -8,9 +8,10 @@ from tools.sources import selection
 
 
 def sample(subtype=2, kind=2, prot=5, size=8):
-    header = struct.pack("<8I", 0xFEEDFACF, 0x100000C, subtype, kind, 1, 72, 0, 0)
-    code = struct.pack("<II16s4Q4I", 0x19, 72, b"__TEXT_EXEC", 0, 8, 104, size, 7, prot, 0, 0)
-    return header + code + bytes(8)
+    header = struct.pack("<8I", 0xFEEDFACF, 0x100000C, subtype, kind, 2, 360, 0, 0)
+    code = struct.pack("<II16s4Q4I", 0x19, 72, b"__TEXT_EXEC", 0x4000, 8, 392, size, 7, prot, 0, 0)
+    thread = struct.pack("<4I256xQ8x", 5, 288, 6, 68, 0x4004)
+    return header + code + thread + bytes(8)
 
 
 class NativeKernel(unittest.TestCase):
@@ -38,3 +39,14 @@ class NativeKernel(unittest.TestCase):
         for end in range(len(data)):
             with self.assertRaises(ValueError):
                 executable_info(data[:end])
+
+    def test_thread_entry(self):
+        info = executable_info(sample())
+        self.assertEqual((info["entry_pc"], info["entry_file_offset"]), ("0x4004", 396))
+        for pos, value in [(104, 7), (112, 1), (116, 66), (376, 0x4001), (376, 0x4008)]:
+            data = bytearray(sample())
+            struct.pack_into("<I", data, pos, value)
+            with self.subTest(offset=pos), self.assertRaises(ValueError):
+                executable_info(data)
+        with self.assertRaises(ValueError):
+            executable_info(sample(size=7))
