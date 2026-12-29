@@ -2,7 +2,7 @@
 
 **小米 Pad 7 Ultra 原生 macOS 移植研究** · 玄戒 O1 · `jinghu` / O80 · 国行 12 GB + 512 GB
 
-> **目前仅通过电脑端验证，尚无真机启动记录。** XNU 尚未完成链接，仓库不提供安装包或刷机镜像。`board.toml` 保留 `example = true`。所有复现步骤均无需连接平板。
+> **尚无真机启动记录，不能安装 macOS。** 已单独构建 ARM64e 内核和两个 UEFI 模块。详细验收结果见[第二阶段构建记录](docs/bringup.md)。仓库不提供安装包或刷机镜像。`board.toml` 保留 `example = true`。所有复现步骤均无需连接平板。
 >
 > Experimental native macOS port for Xiaomi Pad 7 Ultra. Host tests only. No bootable image. Independent community project.
 
@@ -25,15 +25,15 @@ python -X utf8 -m tools.ram
 
 | 方向 | 可重复的结果 | 仍缺的证据 |
 |---|---|---|
-| 板级配置 | 5 个组件通过输入预检，176 个 XNU 补丁能依次应用 | 内核与所选驱动的完整编译、链接 |
-| 固件与内存 | 模拟卷读取、内存盘交接、分配器与动态内存解析测试 | 实际可读文件卷、最终设备树、固件描述符 |
+| 内核 | 174 个补丁能依次应用，构建五个归档并链接 ARM64e 内核 | 扩展预链接、首条内核日志和根卷挂载 |
+| 固件与内存 | 两个 UEFI 模块从测试卷读回一致，使用模拟文件卷检查配置和交接请求 | 完整板级固件、实际可读文件卷、最终设备树、固件描述符 |
 | 处理器与中断 | 苹果设备树有 10 个处理器节点。单独测试了处理器查找和时钟换算 | 第一条内核日志、实际计数器频率、多核启动 |
 | 显示与输入 | 测试命令模式刷新逻辑与汇顶报文解析 | 持续刷新、实际报文模式、系统输入服务 |
 | 存储、图形及网络 | 18 个公共层主机程序通过。同版包的四份固件与 7S Pro 清单一致 | 真实存储访问、图形加速、无线连接及功耗 |
 
 [完整复现方法](docs/reproduce.md) · [路线图](ROADMAP.md) · [移植记录](porting.toml) · [贡献指南](CONTRIBUTING.md)
 
-`python -X utf8 tools/sources.py` 准备所有固定依赖。随后运行 `python -X utf8 check.py`。可选的 `--cross` 与 `--full` 分别增加交叉编译和同版本原厂文件核验。当前完整验证环境是 Windows x64。持续集成只覆盖移植记录与合成内存测试。
+`python -X utf8 tools/sources.py` 准备主机检查依赖。随后运行 `python -X utf8 check.py`。可选的 `--cross` 与 `--full` 分别增加交叉编译和同版本原厂文件核验。完整主机验证使用 Windows x64。独立的[内核和固件构建](docs/bringup.md)分别使用 macOS 和 Linux。
 
 ## 许可与来源
 

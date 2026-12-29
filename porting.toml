@@ -16,8 +16,8 @@ configuration = ["选择 jinghu_macos_defconfig，目标为 16 KiB 页的原生 
 procedure = ["按架构、板级和系统顺序解析模块与补丁，再逐一在临时索引验证。"]
 findings = ["应用 174 个内核补丁，保留原有文件认证和访问检查。内核构建校验 ARM64e 线程入口和可执行段。UEFI 应用与驱动已分别编译和链接，独立测试卷不含主板启动代码。"]
 completion = ["全部源码入口存在，固定补丁顺序产生相同的源码树。"]
-limits = ["只检查输入文件与部分代码，尚未链接内核。"]
-next_action = ["在具备工具链的环境验证内核和驱动编译。"]
+limits = ["内核与独立固件卷分开构建，未预链接扩展，未启动设备。"]
+next_action = ["核对匹配的扩展及根卷输入，并单独验证完整板级固件。"]
 evidence = [{kind = "source", reference = "tools/integration.py", result = "确认 5 个组件取自预期源码。处理器使用玄戒实现，子模块提交与组件目录默认值有差异。"}]
 
 [[area]]
