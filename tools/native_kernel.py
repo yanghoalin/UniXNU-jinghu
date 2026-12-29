@@ -9,8 +9,9 @@ import platform
 import struct
 from hashlib import sha256
 
-from . import sources
+from . import sources, stage_cpu
 from .sources import BOARD_REPOS, ROOT, SOC
+from .stage_os import TOTAL_PATCHES
 from .validation import require
 
 OUT = ROOT / "build"
@@ -97,8 +98,12 @@ def prepare(jobs):
     require(ctx.need_config()["XNU_BUILD_ARCHIVES"], "Archives disabled")
     patches = cli.patches.plan(ctx, modules)
     require(
-        len(patches) == 176 and len(kernel.archive_plan(ctx)) == len(ARCHIVES), "Unexpected build plan"
+        len(patches) == TOTAL_PATCHES and len(kernel.archive_plan(ctx)) == len(ARCHIVES), "Unexpected build plan"
     )
+    cpu = modules["driver", "ArmCpu"]
+    staged = ctx.work / "staged/ArmCpu"
+    cpu_digest = stage_cpu.stage(ctx.board, cpu.path, staged)
+    cpu.path = staged
     plan = {
         "profile": ctx.board["board"]["os_profile"],
         "source": checked["revisions"]["xnu"],
@@ -107,6 +112,8 @@ def prepare(jobs):
         "patches": len(patches),
         "page_bytes": config.active_page_size(ctx),
         "arm_cpu": "UniXNU-xring-o1-common/drivers/ArmCpu",
+        "cpu_staged_sha256": cpu_digest,
+        "platform_sleep": False,
     }
     return ctx, modules, plan
 

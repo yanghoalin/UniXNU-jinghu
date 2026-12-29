@@ -9,9 +9,10 @@ from pathlib import Path
 
 from . import kernel_logic
 from .sources import REPOS, SOC
+from .stage_os import OS_PATCHES, TOTAL_PATCHES
 from .validation import require
 
-EXPECTED_TREE = "92d3fe2fd2d37f5e404d34058d090300fcba8cfd"
+EXPECTED_TREE = "9aacf61a3ebfb9065960254b537b1e8ccb68ca93"
 
 
 def candidates(git, folder):
@@ -35,7 +36,7 @@ def verify_patch_stack(status, out):
     repo = REPOS / "xnu"
     revision = status["board"]["os"]["xnu_revision"]
     series = [Path(p) for p in status["patch_order"]]
-    require(len(series) == len(set(series)) == 176, "Incomplete, changed or duplicate patch stack")
+    require(len(series) == len(set(series)) == TOTAL_PATCHES, "Incomplete, changed or duplicate patch stack")
     folder = SOC / "patches/xnu"
     soc_patches = [p for p in series if p.parent == folder]
     require(len(soc_patches) == 1 and soc_patches[0].name.startswith("05-"), "O1 patch selection")
@@ -77,7 +78,7 @@ def verify_patch_stack(status, out):
                 raise ValueError(f"Patch {ix}/{len(series)} {patch.name}: {exc.stderr}") from exc
         changed = git("diff", "--cached", "--name-only", revision)
         tree = git("write-tree")
-        require(tree == EXPECTED_TREE, "Patched XNU tree changed")
+        require(tree == EXPECTED_TREE, f"Patched XNU tree changed: {tree}, files: {len(changed.splitlines())}")
 
         def read(path):
             return git("show", ":" + path)
@@ -85,7 +86,7 @@ def verify_patch_stack(status, out):
         cpu = kernel_logic.run(out, read, status["board"])
         split = series.index(soc_patches[0])
         groups = {"architecture": split, "soc": 1, "os": len(series) - split - 1}
-        require(groups == {"architecture": 98, "soc": 1, "os": 77}, "Layer ordering changed")
+        require(groups == {"architecture": 98, "soc": 1, "os": OS_PATCHES}, "Layer ordering changed")
         return {
             "base": revision,
             "applied": len(series),
