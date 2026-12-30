@@ -63,10 +63,16 @@ Fail:
 static void trial(unsigned stale, unsigned bad_read, EFI_STATUS final_status,
                   outcome expected, unsigned reads, unsigned calls) {
     setup();
-    IEVENT before = quit, failure = quit;
+    // Signal-list nodes share the lifetime of the global queue, just like quit.
+    // Only copy the notification metadata, never the already linked list node.
+    static IEVENT before, failure;
+    before = failure = (IEVENT){
+        .Signature = EVENT_SIGNATURE, .Type = EVT_NOTIFY_SIGNAL,
+        .NotifyTpl = TPL_NOTIFY, .NotifyFunction = count_signal,
+        .ExFlag = EVT_EXFLAG_EVENT_GROUP,
+    };
     before.EventGroup = gEfiEventBeforeExitBootServicesGuid;
     failure.EventGroup = gEventExitBootServicesFailedGuid;
-    before.NotifyFunction = failure.NotifyFunction = count_signal;
     before.NotifyContext = &before_count;
     failure.NotifyContext = &failure_count;
     InsertTailList(&gEventSignalQueue, &before.SignalLink);
@@ -88,6 +94,8 @@ static void trial(unsigned stale, unsigned bad_read, EFI_STATUS final_status,
     assert(!accesses && !refreshes && mCommandMode == !success);
     RemoveEntryList(&before.SignalLink);
     RemoveEntryList(&failure.SignalLink);
+    assert(gEventSignalQueue.ForwardLink == &quit.SignalLink &&
+           gEventSignalQueue.BackLink == &quit.SignalLink);
     // Discard the simulated timer without synthesizing a successful firmware exit.
     if (!success) assert(CoreSetTimer(&redraw, TimerCancel, 0) == EFI_SUCCESS);
     RemoveEntryList(&quit.SignalLink);
