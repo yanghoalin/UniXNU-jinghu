@@ -1,8 +1,8 @@
 """Exercise the pinned UFS block request methods against a RAM-only host backend."""
 
+import sys
 from hashlib import sha256
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from .host import build_run
@@ -23,6 +23,8 @@ def extract(folder):
     require(sha256(raw).hexdigest() == BLOCK_SHA, "Unreviewed XringUfsBlock.cpp version")
     src = raw.decode("utf8")
     parts = {
+        "lookup": "namespace {\n"
+        + region(src, "bool lookupUfshcCtrlRegion(", "class XringUfsBlock final :"),
         "chunks": region(src, "constexpr uint32_t kMaxChunkBlocks", "constexpr size_t   kDataBufBytes"),
         "policy": region(src, "    IOReturn doFormatMedia(", "    UInt32 doGetFormatCapacities(")
         + region(src, "    IOReturn reportWriteProtection(", "    IOReturn doAsyncReadWrite("),
@@ -37,19 +39,31 @@ def extract(folder):
 
 
 def run(out):
+    from .storage_tree import prepare
+
     cxx = "clang++" if sys.platform == "darwin" else "g++"
+    compiler = [cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror"]
     with TemporaryDirectory(dir=out) as temp:
         folder = Path(temp)
         extract(folder)
+        provider = prepare(folder)
+        lookup = build_run(folder, "ufs-provider", compiler, [ROOT / "tests/ufs_provider.cpp"], [folder])
+        require(lookup.startswith("PASS UFS lookup:"), "Provider lookup replay failed")
         result = build_run(
             folder,
             "ufs-block",
-            [cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror"],
+            compiler,
             [ROOT / "tests/ufs_readonly.cpp"],
             [folder],
         )
     require(result.startswith("PASS UFS policy, range, chunks and completion"), "Block replay failed")
-    return {"host": result, "source_sha256": BLOCK_SHA, "real_io": False, "driver_started": False}
+    return {
+        "host": result + "\n" + lookup,
+        "provider": provider,
+        "source_sha256": BLOCK_SHA,
+        "real_io": False,
+        "driver_started": False,
+    }
 
 
 if __name__ == "__main__":

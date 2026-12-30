@@ -66,14 +66,14 @@ evidence = [{kind = "source", reference = "tools/ram.py", result = "Mu 原版解
 id = "storage"
 status = "planned"
 components = []
-paths = ["dts/*","target.toml","tools/storage.py","tests/ufs_readonly.cpp"]
+paths = ["dts/*","target.toml","tools/storage.py","tools/storage_tree.py","tests/ufs_readonly.cpp","tests/ufs_provider.cpp","tools/storage_init.py","tools/init_map.py","tests/test_storage_init.py"]
 inputs = ["O80 闪存控制器描述与本机槽位记录。"]
 configuration = ["设备树保持 UFS 关闭，不设置分区起止、卷位置或写入目标。"]
-procedure = ["核对公共层版本后用 python -m tools.storage 在合成后端重放上游块请求函数。"]
-findings = ["0321a37 的联合链接包含只读父子类，两个初始化函数均存在。三个初始化段内没有可直接匹配的普通指针，增加链接清单核对，未验证运行时初始化。"]
+procedure = ["核对公共层版本后用 python -m tools.storage 在合成后端回放块请求。对照默认树与临时树，运行上游控制器查找函数。"]
+findings = ["两个只读存储类已联合链接。原版查找函数拒绝默认设备树，接受临时加入 UFS 的副本。四段 UFS 和两段中断控制器物理区间与 O80 记录一致。未启动驱动。"]
 completion = ["确认当前划分、恢复路径和只读系统卷挂载。"]
 limits = ["未获得分区边界，也没有进行实机存储操作。"]
-next_action = ["先用独立样本验证只读链路，任何写入另行确认。"]
+next_action = ["验证只读类初始化、提供服务的节点与挂接失败清理。控制器交接和只读介质发布仍待核实。"]
 evidence = [{kind = "source", reference = "dts/jinghu.dts", result = "记录时 B 槽正在使用。分区别名不能给出扇区范围。"}]
 
 [[area]]
@@ -182,7 +182,7 @@ paths = ["check.py","tools/*","tools/cross.py","tools/loader.py","tools/native.p
 inputs = ["本地引用源码、模拟服务、编译器与固定测试样本。"]
 configuration = ["默认离线。完整模式额外核对同版本原厂包并交叉编译。"]
 procedure = ["重新编译测试程序，回读设备树并检查错误输入。"]
-findings = ["主机回放覆盖五组事件调度与九组退出路径。新增可重复生成的 17 组合成设备树，逐项对照两种容量算法和 Mu 的实际输出。链接器清单只用于离线归属检查。"]
+findings = ["五组固件队列测试、九组退出重试和 17 组内存对照在两种 Linux 架构通过。新增存储节点查找与错误属性回放。没有访问平板。"]
 completion = ["在新目录重复执行并得到一致的结果。"]
 limits = ["没有设备启动串口或内核运行日志。"]
 next_action = ["保留报告供后续实机结果对照。"]

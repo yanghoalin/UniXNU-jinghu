@@ -90,6 +90,20 @@
 
 块设备与父类之间没有重名的外部定义。把内核和两个对象的定义放在一起比较后，没有剩余的必需导入名。这次没有把这两个类链接进内核。名称相符无法证明二进制接口、类注册、设备匹配或根卷挂载可用。整帧暂存也没有接入实际刷新路径。
 
+## 第七次构建联合链接只读存储类
+
+[1082d0e 的构建记录](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52772483224)用 `--link-storage` 将公开的 `IOBlockStorageDevice` 与公共层的 `XringUfsBlock` 一同编入 `libJinghuStorage.a`，归档为 739,504 字节。没有改写两个类的实现。内核读回 17 个预期符号，包括两个虚表、分配入口和写保护测试入口。独立编译的子类和父类分别匹配 347/347 与 301/301 个必需导入名。
+
+本次 ARM64e 内核 25,996,728 字节，SHA-256 为 `01f0a2e201238903319e6a3abdcfa641f2f73f1b9500e0d102a2582c51e5a507`。DarwinBoot 离线核对 10 个段，共 27,164,672 字节。入口字节一致。
+
+## 第八次构建加入触控与局部刷新
+
+[0321a37 的构建记录](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52776034460)加入本项目的整数触控解码、变化区域提交及 [WHR 的 O80Blit](https://github.com/WHR6666-creater/pad7ultra2macos27.3/tree/805ef8ca22bd5f60da5438612a958757929d7eb0/boards/jinghu/bringup)。`libJinghuInterop.a` 为 772,240 字节。最终文件中找到预期的 22 个外部符号，其中两个是虚表。`NativeGOPPresenter` 仍缺 `_native_legacy_gpu_complete`。
+
+内核 26,014,888 字节，SHA-256 为 `0203b4a9d62729c4185e60cc911af0a7bc8fd3865f2b70d60db6c3b956751a43`。DarwinBoot 离线核对 10 个段，共 27,181,056 字节，入口字节一致。找到两个存储类的初始化函数名。三个 `__mod_init_func` 节各有 102、1、1 个位置，按普通 64 位指针直接比较没有命中，无法据此判断初始化顺序。
+
+在[原生编译环境](bringup.md)中，先运行 `python3 -m tools.peer_inputs --ultra-only`，再用 `python3 -m tools.native_kernel --link --link-interop --driver-objects -j 3`。只做主机回放可直接看[协作样本](peers.md)、[显示退出时序](firmware-events.md)和[存储查找](storage.md)。[两种架构的 Linux 检查](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52779825632)都通过了五组固件事件、九组退出路径与 17 组内存对照。两台机器生成的样本包与 Windows 上逐字节相同。
+
 ## 仍待验证
 
 - 固定版 Mu 在四种[合成保留区布局](ram-review.md)下与保守估算存在差异。还缺同一次启动的设备树、EFI 内存表和可读文件卷。

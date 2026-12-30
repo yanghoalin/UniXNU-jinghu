@@ -6,15 +6,33 @@
 |---|---|---|
 | 玄戒 UFS 底层 | [ARM64e 内核中有只读自检函数](kernel-results.md) | 控制器状态、供电、传输和读盘 |
 | 块设备请求 | 主机运行上游请求函数，核对参数、分块、只读策略和回调 | 真实内核锁、内存描述符及总线访问 |
+| 只读块设备类 | 在[隔离构建](kernel-results.md)中同时链接公开父类和玄戒子类，子类 347 个必需导入名均有定义 | 运行时注册与二进制接口 |
+| 设备树查找 | 原版查找函数拒绝默认树，接受只加 UFS 的临时对照树 | 真实服务对象、物理映射和控制器状态 |
 | 设备注册与卷 | 仍关闭设备树中的 UFS 节点 | 服务匹配、分区发现、只读挂载和根卷选择 |
 
 ## 复现
 
-按[环境说明](reproduce.md)准备公共层源码。进入仓库，运行 `python -m tools.storage`。需要支持 C++17 的 G++ 或苹果系统上的 Clang。无需固件、磁盘镜像或平板。运行 `python check.py --full` 也会覆盖这项测试。
+按[环境说明](reproduce.md)准备 UniXNU、公共层源码、设备树编译器 `dtc` 和支持 C++17 的 G++ 或 Clang。运行 `python -m tools.storage`。无需固件、磁盘镜像或平板。运行 `python check.py --full` 也会覆盖这项测试。
 
 [提取程序](../tools/storage.py)核对[固定源文件](https://github.com/liang1228/UniXNU-xring-o1-common/blob/42939304126d8d211d0a5f234c2f0ec7cd6487be/drivers/XringUfs/XringUfsBlock.cpp#L730)的内容摘要后，只在临时目录中保留完整的 `doAsyncReadWrite`、相关策略函数和分块常量。公共层使用 BSD-2-Clause-Patent 许可。仓库仅提供[测试用的内存后端](../tests/ufs_readonly.cpp)，它记录读请求和复制长度，不实现磁盘访问，也没有核对数据内容。
 
-## 怎样看结果
+## 为什么现在找不到控制器
+
+上游 [XringUfsBlock::start](https://github.com/liang1228/UniXNU-xring-o1-common/blob/42939304126d8d211d0a5f234c2f0ec7cd6487be/drivers/XringUfs/XringUfsBlock.cpp#L572-L607) 先启动父类，再用 `lookupUfshcCtrlRegion` 查找 `/arm-io/ufshc`。若找不到就退出，尚未映射寄存器。默认 O80 树只向 `arm-io` 发布中断控制器。即使链接成功、调用到这一步，查找仍会失败。
+
+[生成器](../tools/storage_tree.py)对同一份板级描述做两次转换。只在临时副本里把已有的 UFS 节点设为可用，经 UniXNU 的设备树转换器生成两份内存数据。[测试程序](../tests/ufs_provider.cpp)模拟注册表的查找、属性读取和引用释放，运行公共层未经修改的查找函数。它也检查短属性、错误的兼容名、过小或越界的区间，以及缺少总线节点时的失败路径。
+
+| 检查 | 默认配置 | 临时对照 |
+|---|---|---|
+| 总线基址和长度 | `0xeb000000`、`0x01000000` | `0xe1000000`、`0x0b000000` |
+| 中断控制器两段物理起点 | `0xebc00000`、`0xebc80000` | 保持一致 |
+| 存储控制器 | 无节点 | 第一段从 `0xe1a40000` 起，长度 `0x3000` |
+
+四段存储区间逐项与 [O80 公开参数](../fixtures/o80.json)对照。临时副本不能用于引导，不更改仓库中的设备树。没有调用 `start`、映射地址或执行输入输出。
+
+7S Pro 的[存储探测代码](https://github.com/liang1228/UniXNU-violin/blob/a098e1f93b9424e20e7449a4d91c9d0248af3c5b/drivers/ViolinStorage/ViolinStorageProbe.cpp#L332-L390)另外做了对象分配、初始化、挂接和启动。Ultra 尚无经过验证的同等调用路径。下一步需要确认服务提供者、失败清理、控制器交接状态和只读介质发布。不能仅靠改变节点状态推断根卷可挂载。
+
+## 怎样看块请求结果
 
 - 写保护为真，写缓存为关。拒绝无方向、写入、双向、格式化、开启写缓存与释放块请求。无效参数、超出末尾、缓冲区不足和设备离线时，不发起底层读，也不调用完成回调。
 - 每块 4096 字节。允许单独读取最后一块。起点为 5、共 33 块的请求拆成 `(5,16)`、`(21,16)`、`(37,1)`。每对数值依次为起始块和块数。
