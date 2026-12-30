@@ -5,6 +5,7 @@ import struct
 import unittest
 
 from tools.native_kernel import executable_info, target_flag
+from tools.linked_layout import candidate, verify
 from tools.sources import selection
 
 
@@ -16,6 +17,33 @@ def sample(subtype=2, kind=2, prot=5, size=8):
 
 
 class NativeKernel(unittest.TestCase):
+    def test_physical_layout(self):
+        k = executable_info(sample())
+        limits = (0x110000000, 0x1F0000000)
+        start, pc = candidate(k, limits)
+        self.assertEqual((start, pc), (0x110004000, 0x110004004))
+        args = start + 0x4000
+        fields = (0xC0000000, args, args + 0x4000, 0xC000)
+        result = verify(k, limits, 512, fields[0], fields)
+        self.assertEqual(result["sample_entry"], hex(pc))
+        for index in range(len(fields)):
+            altered = list(fields)
+            altered[index] += 0x4000
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                verify(k, limits, 512, fields[0], altered)
+        with self.assertRaises(ValueError):
+            verify(k, (limits[0], limits[0] + fields[0]), 512, fields[0], fields)
+        with self.assertRaises(ValueError):
+            candidate(dict(k, virtual_base="0x1001"), limits)
+
+    def test_span_rejection(self):
+        for base, size in [(0x1000, 255 << 20), (0xFFFFFFFFFFFFF000, 0x2000)]:
+            blob = bytearray(sample())
+            struct.pack_into("<QQ", blob, 56, base, size)
+            struct.pack_into("<Q", blob, 376, base + 4)
+            with self.assertRaises(ValueError):
+                executable_info(blob)
+
     def test_clang_records(self):
         macro = "XNU_TARGET_OS_OSX"
 

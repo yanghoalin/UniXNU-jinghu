@@ -37,6 +37,7 @@ def executable_info(data):
     pos, end = 32, 32 + size
     require(end <= len(data) and count <= size // 8, "Mach-O load command table")
     regions = []
+    extents = []
     entry = None
     for _ in range(count):
         require(pos + 8 <= end, "Truncated load command")
@@ -51,6 +52,9 @@ def executable_info(data):
                 nbytes <= vsize and start + nbytes <= len(data) and length == 72 + sections * 80,
                 "Segment range",
             )
+            if vsize:
+                require(address + vsize < 1 << 64, "Overflowing virtual segment")
+                extents.append((address, address + vsize))
             if prot & 4 and nbytes:
                 regions.append((address, nbytes, start, name.rstrip(b"\0").decode("ascii")))
         elif cmd == 5:  # LC_UNIXTHREAD / ARM_THREAD_STATE64
@@ -59,6 +63,10 @@ def executable_info(data):
             entry = struct.unpack_from("<Q", data, pos + 272)[0]
         pos += length
     require(pos == end and regions, "No code segment or incomplete table")
+    extents.sort()
+    require(all(a[1] <= b[0] for a, b in zip(extents, extents[1:])), "Overlapping segments")
+    base, limit = extents[0][0], extents[-1][1]
+    require(base % 4096 == 0 and limit - base <= 254 * 1024**2, "DarwinBoot segment span")
     require(entry is not None and entry % 4 == 0, "Missing or unaligned thread PC")
     mapped = [
         (name, offset + entry - base)
@@ -72,6 +80,8 @@ def executable_info(data):
         "arch": "arm64e",
         "executable_segments": [region[-1] for region in regions],
         "entry_segment": segment,
+        "virtual_base": hex(base),
+        "span_bytes": limit - base,
         "entry_pc": hex(entry),
         "entry_file_offset": entry_file_offset,
         "bytes": len(data),
@@ -168,6 +178,7 @@ def verify_reader(native):
 
 def link(ctx, modules):
     from .upstream import cli, kernel
+    from .linked_layout import replay
 
     require(
         platform.system() in {"Darwin", "Linux"}, "Linking needs Xcode or the UniXNU Linux toolchain"
@@ -189,10 +200,13 @@ def link(ctx, modules):
     print("Linked XNU:", json.dumps(result, sort_keys=True), flush=True)
     verify_reader(native)
     target = target_flag(record.read_text(encoding="utf8"))
+    print("Verified IOKit target:", target, flush=True)
+    layout = replay(ctx, result, OUT)
     return {
         "kernel": result,
         "archives": sizes,
         "darwinboot_parser_accepted": True,
+        "offline_layout": layout,
         "iokit_target": target,
     }
 

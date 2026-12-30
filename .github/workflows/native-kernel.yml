@@ -7,6 +7,10 @@ on:
     paths:
       - '.github/workflows/native-kernel.yml'
       - 'tools/native_kernel.py'
+      - 'tools/linked_layout.py'
+      - 'tools/loader.py'
+      - 'tests/loader_main.c'
+      - 'dts/**'
       - 'tools/stage_*.py'
       - 'tools/integration.py'
       - 'tools/sources.py'
@@ -55,7 +59,7 @@ jobs:
           uname -m
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-          for tool in cmake ninja unifdef; do
+          for tool in cmake ninja unifdef dtc; do
             if ! command -v "$tool"; then
               brew install "$tool"
               echo "$(brew --prefix "$tool")/bin" >> "$GITHUB_PATH"
