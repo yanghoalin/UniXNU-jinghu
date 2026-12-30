@@ -11,6 +11,9 @@ on:
       - 'tools/linked_copy.py'
       - 'tests/kernel_copy.c'
       - 'tests/test_linked_copy.py'
+      - 'tools/driver_objects.py'
+      - 'tools/macho_symbols.py'
+      - 'tests/test_driver_objects.py'
       - 'tools/loader.py'
       - 'tests/loader_main.c'
       - 'dts/**'
@@ -71,6 +74,7 @@ jobs:
       - name: Verify the pinned inputs and kernel plan
         run: |
           python3 -m unittest discover -s tests -p test_native_kernel.py
+          python3 -m unittest discover -s tests -p test_driver_objects.py
           python3 tools/sources.py --kernel-only
           python3 -m unittest discover -s tests -p test_linked_copy.py
           python3 -m tools.native_kernel
@@ -78,7 +82,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 -u -m tools.native_kernel --link -j 3
+          python3 -u -m tools.native_kernel --link --driver-objects -j 3
           echo '### Native XNU only' >> "$GITHUB_STEP_SUMMARY"
           echo 'No extensions prelinked. No image, device access or boot test.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/kernel-link.json >> "$GITHUB_STEP_SUMMARY"
+          echo '### Separate I/O objects. Not linked or executed.' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' build/driver-objects.json >> "$GITHUB_STEP_SUMMARY"

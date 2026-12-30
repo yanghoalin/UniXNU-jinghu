@@ -228,10 +228,15 @@ def link(ctx, modules):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--link", action="store_true", help="Run the native XNU build")
+    parser.add_argument(
+        "--driver-objects", action="store_true", help="Also compile two isolated I/O objects"
+    )
     parser.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1))
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("jobs must be positive")
+    if args.driver_objects and not args.link:
+        parser.error("--driver-objects requires --link")
     OUT.mkdir(exist_ok=True)
     mode = "link" if args.link else "plan"
     report = OUT / f"kernel-{mode}.json"
@@ -244,6 +249,9 @@ def main():
         "device_booted": False,
     }
     report.write_text(json.dumps(base) + "\n", encoding="utf8")
+    io_report = OUT / "driver-objects.json"
+    if args.driver_objects:
+        io_report.write_text('{"compiled": false}\n', encoding="utf8")
     ctx, modules, plan = prepare(args.jobs)
     print("Native kernel plan:", json.dumps(plan, sort_keys=True), flush=True)
     extra = link(ctx, modules) if args.link else {}
@@ -252,7 +260,19 @@ def main():
     temp = report.with_suffix(".tmp")
     temp.write_text(encoded + "\n", encoding="utf8")
     temp.replace(report)
-    print(encoded)
+    print(encoded, flush=True)
+    if args.driver_objects:
+        from .driver_objects import audit
+        from .upstream import cli
+
+        native = ctx.tree / ctx.board["kernel"]["prelink"]["kernel"]
+        record = native.parent / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
+        with cli.toolchain.environment(ctx):
+            inspection = audit(ctx.tree, native, record, OUT)
+        require(inspection["kernel_sha256"] == result["kernel"]["sha256"], "Kernel changed during audit")
+        io_report.write_text(json.dumps(inspection, indent=2) + "\n", encoding="utf8")
+        print("Independent I/O objects:", json.dumps(inspection), flush=True)
+        require(inspection["compiled"], "Driver object build failed")
 
 
 if __name__ == "__main__":
