@@ -19,16 +19,16 @@ jobs:
         with:
           repository: UniXNU/UniXNU
           ref: ef97191f9624513d043f72de91f778d8e3f4f3d3
-          path: core
+          path: jinghu-work/repos/UniXNU
           persist-credentials: false
       - name: Validate the device record and changed paths
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]] && git -C device cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            python3 core/scripts/porting-record.py check --device device --base "$BASE"
+            python3 jinghu-work/repos/UniXNU/scripts/porting-record.py check --device device --base "$BASE"
           else
-            python3 core/scripts/porting-record.py check --device device
+            python3 jinghu-work/repos/UniXNU/scripts/porting-record.py check --device device
           fi
       - name: Run the O1 parser on synthetic trees
         working-directory: device
@@ -40,3 +40,8 @@ jobs:
           python3 tools/sources.py --ram-only
           python3 -m tools.ram
           python3 -m tools.ram_review
+      - name: Replay O80 frames with the pinned color table
+        run: |
+          git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer
+          cd device
+          python3 -m tools.frame_stage

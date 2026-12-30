@@ -2,6 +2,7 @@
 
 import re
 
+from . import frame_stage
 from .host import EDK, STRICT, build_run
 from .sources import REPOS, ROOT
 from .validation import require
@@ -41,6 +42,7 @@ def run(out):
     )
     require(message.startswith("PASS "), "Display handoff replay")
     return {
+        "staging": frame_stage.run(out),
         "timer_100ns": int(timer.group(1)),
         "test": message,
         "refresh_after_exit": "not provided by the tested firmware timer",

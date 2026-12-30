@@ -24,7 +24,7 @@ python -X utf8 check.py --full
 
 本次使用 Windows x64、Python 3.13.5、Git 2.54、TDM GCC/G++ 10.3 和设备树编译器 dtc 1.8.1。至少需要 Python 3.11 提供 `tomllib`。仅在上面列出的环境完成验证。建议放在短路径，例如 `D:\PadLab\UniXNU-jinghu`，给相邻目录留出空间。
 
-1. 解压后进入 `UniXNU-jinghu`，让 `git`、`gcc`、`g++`、`dtc` 在命令搜索路径中可用。也可把 dtc 和依赖放到 `../jinghu-work/toolbin`。
+1. 解压后进入 `UniXNU-jinghu`，让 `git`、`gcc`、`g++`、`dtc` 在命令搜索路径中可用。[整帧测试](frame-stage.md)需要 G++ 支持 C++17 和多线程。也可把 dtc 和依赖放到 `../jinghu-work/toolbin`。
 2. 运行 `python -X utf8 tools/sources.py` 可联网获取 15 个指定版本和 5 个子模块，存入 `../jinghu-work/repos`。遇到版本不符或受跟踪文件被修改时停止，保留已有内容。`check.py` 只检查本地文件。源码目录需可信，部分测试会导入上游脚本并编译运行本机程序。
 3. 默认检查不需要 Zig 和小米固件。执行交叉编译或完整检查时，可运行 `python -m pip install --target ../jinghu-work/pkgs -r requirements-full.txt`。该命令会联网。也可使用本机已就绪的相同版本。脚本优先选择 `../jinghu-work/pkgs/ziglang/zig.exe` 与配套头文件。
 4. 完整检查还需要同架构的 `libfdt` 动态库，默认文件为 `../jinghu-work/toolbin/libfdt-1.dll`，可用 `--libfdt` 指定。原厂包有两种主要输入方式，任选其一即可。
