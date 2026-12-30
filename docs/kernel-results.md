@@ -77,6 +77,19 @@
 
 在[原生编译环境](bringup.md)中执行 `python3 -m tools.native_kernel --link --link-io --driver-objects -j 3`。省略 `--link-io` 可保留基础内核。只需要复核块层行为时用[主机回放](storage.md)，无需 Mac。
 
+## 第六次构建核对只读块设备与显示
+
+[a6b24c3 的构建记录](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52758334974)中，板级归档为 224,624 字节，新增整帧查表、分段转换和整帧提交三个函数。最终 ARM64e 内核为 25,959,728 字节，定义了预期的全部 13 个函数。SHA-256 为 `b34d670bc41c2eeadd931ef1cf9b0c2a8cf6aa1bcdd3cd88809d4871e08db957`。DarwinBoot 在主机上读回 10 个段，核对范围为 27,131,904 字节，入口指令一致。没有执行内核。
+
+| 独立编译的对象 | 内核提供的必需符号名 | 还需核对 |
+|---|---:|---|
+| XringUfs | 22 / 22 | 已有底层入口，未调用 |
+| XringUfsBlock | 309 / 347 | 余下 38 个名称均由下一行的公开父类定义 |
+| IOBlockStorageDevice | 301 / 301 | 需要联合链接并核对类初始化顺序 |
+| NativeGOPPresenter | 351 / 352 | 仍缺 `_native_legacy_gpu_complete` |
+
+块设备与父类之间没有重名的外部定义。把内核和两个对象的定义放在一起比较后，没有剩余的必需导入名。这次没有把这两个类链接进内核。名称相符无法证明二进制接口、类注册、设备匹配或根卷挂载可用。整帧暂存也没有接入实际刷新路径。
+
 ## 仍待验证
 
 - 固定版 Mu 在四种[合成保留区布局](ram-review.md)下与保守估算存在差异。还缺同一次启动的设备树、EFI 内存表和可读文件卷。
