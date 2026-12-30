@@ -56,6 +56,19 @@
 
 `NativeGOPPresenter.cpp` 和 `XringUfs.cpp` 按同一次编译的 IOKit 参数检查。只比较 ARM64e 架构、部署版本及外部符号名。名称出现不能证明实际链接条件、类布局、设备匹配和运行时行为。两份对象不会写回内核。
 
+### 第四次内核构建和两个独立驱动
+
+[b4fb82f 的日志](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52669763314)再次通过了链接、解析和 27,115,520 字节的复制检查。第三次和第四次的十个段起点、文件位置、映射长度和文件长度均相同。九个段的文件摘要一致，包括 `__TEXT_EXEC`。仅 `__TEXT` 的摘要不同。该段还包含头部和常量。仅凭摘要无法把差异归因到时间戳或某条指令。
+
+两份独立目标文件使用本次 `IOPlatformExpert.cpp` 的编译参数，部署标记均为平台 2、版本 27.0，与本次 IOKit 原件一致。内核符号表中统计到 24,462 个外部定义名称。
+
+| 独立目标 | 文件字节 | 内核中匹配的必需名称 | 仍缺的部分 |
+|---|---:|---:|---|
+| [XringUfs](https://github.com/liang1228/UniXNU-xring-o1-common/blob/42939304126d8d211d0a5f234c2f0ec7cd6487be/drivers/XringUfs/XringUfs.cpp) | 180,360 | 22 / 22 | 还没把该对象接入内核。块设备、分区与系统挂载属于后续层次 |
+| [NativeGOPPresenter](https://github.com/UniXNU/GopFramebuffer/blob/c24022f03d812b2d7637825fe3e91896d6bba100/NativeGOPPresenter.cpp#L228) | 272,064 | 351 / 352 | `_native_legacy_gpu_complete` 缺失，完成与取消两条路径都引用该回调 |
+
+本次内核没有定义两个样本的入口符号。存储结果只涵盖 `XringUfs.cpp`，没有编译全部块存储层。显示回调的[真实实现](https://github.com/UniXNU/GopFramebuffer/blob/c24022f03d812b2d7637825fe3e91896d6bba100/NativeLegacyDisplay.cpp#L4052)调用显示对象的 `gpuComplete`。同一源文件还需要生成的 `OriginalLegacyFramebufferABI.h`。当前固定的子模块中没有这个头文件。[上游验收代码](https://github.com/UniXNU/UniXNU/blob/ef97191f9624513d043f72de91f778d8e3f4f3d3/scripts/check-native-legacy-display.py#L26)会核对生成件的摘要。后续需要核实与当前系统相符的接口及生成来源，再测试两个对象的实际链接和完成通知。
+
 ## 仍待验证
 
 - 固定版 Mu 在四种[合成保留区布局](ram-review.md)下与保守估算存在差异。还缺同一次启动的设备树、EFI 内存表和可读文件卷。
