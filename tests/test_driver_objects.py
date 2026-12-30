@@ -30,6 +30,7 @@ class StoragePairTests(unittest.TestCase):
             with link_options(Path("tree"), STORAGE):
                 self.assertIn(STORAGE.path, env[LINK_ENV])
                 self.assertIn("_xring_ufs_block_allocate", env[LINK_ENV])
+                self.assertIn("-Wl,-map,tree/build/jinghu-storage/libJinghuStorage.map", env[LINK_ENV])
             with link_options(Path("tree"), IO):
                 self.assertNotIn(STORAGE.path, env[LINK_ENV])
                 self.assertNotIn("_xring_ufs_block_allocate", env[LINK_ENV])

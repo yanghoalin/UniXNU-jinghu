@@ -241,7 +241,12 @@ def link(ctx, modules, profile=None):
     layout, copied = replay(ctx, result, data, OUT)
     io = verify_link(ctx.tree, data, profile) if profile else None
     if profile and profile.storage:
+        from .init_map import inspect_map
+
         io["static_initializers"] = inspect_order(data, result["initializer_tables"])
+        io["initializer_owners"] = inspect_map(
+            ctx.tree / "build" / profile.path, result["initializer_tables"]
+        )
     return {
         "linked_io": io,
         "kernel": result,

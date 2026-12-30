@@ -41,6 +41,14 @@ python -m tools.interop --fetch --out comparison.json
 
 其余四种边界输入通过。保留项数量和顺序的用例来自 [ericzhi 的反馈](https://github.com/yanghoalin/UniXNU-jinghu/issues/1#issuecomment-8200266312)。可把三个失败输入与各自的对照组一起用于回归，不要把被拒绝的交接记录改成可分配内存。真实容量对照见[单独的采样说明](ram-sample.md)。
 
+## 其他开发者如何复用这 17 组输入
+
+只需 Python 3.11 或更高版本，在仓库根目录运行 `python -m tools.peer_vectors --out jinghu-ram-v1.zip`。这个步骤不联网，也不读取平板。压缩包只包含 17 个合成的设备树源文件、预期值清单和许可，已有同名文件时停止。
+
+`manifest.json` 中的 `expected` 按文件名去掉 `.dts` 后索引。先比对每个输入的 SHA-256，再用 `dtc -I dts -O dtb -o header.dtb dts/header.dts` 这样的命令生成测试输入。`sku_gib` 是模拟商品规格。`mu`、`local_fixed_prefix` 和 `peer_4k`、`peer_16k` 都是以字节为单位的排他上界，`high_excluded` 是排除的字节数。`null` 代表没有可用结果。`peer` 的拒绝原因由[比较程序](../tests/peer_capacity.c)给出。
+
+实际运行对照程序时，`python -m tools.interop --out report.json` 会逐项核对清单与实测输出，包括传给编译器的源文件摘要。`report.json` 的 `memory` 字段可直接与 `expected` 对照。如果有差异，反馈用例名、源码提交号、结果和工具版本就够了。请勿附上真机内存转储或身份信息。
+
 ## 局部写入和触控
 
 12 月 30 日又复核了 7S Pro 的[双线程与四线程显示测试](https://github.com/a573364948/violin-macos-8gb/commit/1dd1a1e62020e23905184e6e6479b27072523a4e)。在相同版本的 Mu 上，进一步验证了[事件排队、退出次序和内存表重试](firmware-events.md)。

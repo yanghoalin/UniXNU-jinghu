@@ -13,6 +13,7 @@ on:
       - 'tests/test_linked_copy.py'
       - 'tools/driver_objects.py'
       - 'tools/storage_init.py'
+      - 'tools/init_map.py'
       - 'tests/test_storage_init.py'
       - 'tools/driver_archive.py'
       - 'tools/peer_inputs.py'
@@ -84,6 +85,7 @@ jobs:
           python3 -m unittest discover -s tests -p test_storage_init.py
           python3 tools/sources.py --kernel-only
           python3 -m unittest discover -s tests -p test_linked_copy.py
+          python3 -m unittest discover -s tests -p test_storage_init.py
           python3 -m tools.peer_inputs --ultra-only
           python3 -m tools.native_kernel --link-interop
       - name: Build and inspect the native ARM64e executable
@@ -101,4 +103,10 @@ jobs:
         run: |
           kernel=$(find build/unixnu -name 'mach.development.bcm2837.unstripped.noctf' -type f -print -quit)
           test -s "$kernel"
+          archive=$(find build/unixnu -name libJinghuInterop.a -type f -print -quit)
+          test -s "$archive"
+          xcrun otool -rv "$archive" | awk '/^Relocation information/ { init = /__mod_init_func/ } init && /__GLOBAL__sub_I_(IOBlockStorageDevice|XringUfsBlock)/ { print }'
+          if xcrun dyld_info -symbolic_fixups "$kernel" > "$RUNNER_TEMP/linked-fixups.txt" 2>/dev/null; then
+            awk '/__mod_init_func/ && /__GLOBAL__sub_I_(IOBlockStorageDevice|XringUfsBlock)/ { print }' "$RUNNER_TEMP/linked-fixups.txt"
+          fi
           xcrun nm -n "$kernel" | grep -E '(__GLOBAL__sub_I_(IOBlockStorageDevice|XringUfsBlock)|__ZTV(20IOBlockStorageDevice|13XringUfsBlock)$|_xring_ufs_block_(allocate|test_write_reject)$)'

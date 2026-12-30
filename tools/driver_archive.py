@@ -88,6 +88,8 @@ def link_options(tree, profile):
     require(LINK_ENV not in os.environ, "Conflicting extra archives")
     require(all(c.isalnum() or c in "._/-" for c in archive.as_posix()), "Use a simple build path")
     flags = [f"-Wl,-force_load,{archive.as_posix()}", *(f"-Wl,-u,{name}" for name in profile.anchors)]
+    if profile.storage:
+        flags.append(f"-Wl,-map,{archive.with_suffix('.map').as_posix()}")
     os.environ[LINK_ENV] = " ".join(flags)
     try:
         yield

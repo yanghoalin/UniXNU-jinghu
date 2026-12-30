@@ -3,11 +3,37 @@
 import struct
 import unittest
 
+from tools.init_map import owners
 from tools.macho_symbols import section_addresses
 from tools.storage_init import CHILD, PARENT, compare_order, initializer_tables
 
 
 class Initializers(unittest.TestCase):
+    def test_link_map_ownership(self):
+        header = [
+            "# Object files:",
+            "[ 11] /tmp/libStorage.a[9](IOBlockStorageDevice.o)",
+            "[  5] /tmp/libStorage.a(XringUfsBlock.o)",
+            "[  1] /tmp/other.a(IOBlockStorageDevice.o)",
+            "# Symbols:",
+        ]
+        live = ["0x100 0x08 [ 11] entry", "0x108 0x08 [ 5] entry", "0x110 0x08 [ 1] other"]
+        tables = [{"address": "0x100", "segment": "__DATA_CONST", "slots": 3}]
+
+        def result(rows, sections=tables):
+            return owners(header + rows, "libStorage.a", sections)["same_table_parent_object_first"]
+
+        self.assertIs(result(live + ["# Dead Stripped Symbols:", *live]), True)
+        self.assertIs(result(["0x110 0x8 [11] entry", live[1]]), False)
+        self.assertIsNone(result([live[1], live[2]]))
+        self.assertIsNone(result([live[0], "0x108 0x10 [5] wide"]))
+        self.assertIsNone(result([live[0], live[1], "0x110 0x8 [11] again"]))
+        self.assertIsNone(
+            result(live, [dict(tables[0], slots=1), dict(tables[0], address="0x108", slots=2)])
+        )
+        with self.assertRaises(ValueError):
+            result(live + [live[0]])
+
     def test_unambiguous_order(self):
         symbols = {PARENT: 90, CHILD: 22}
         for values, expected in [
@@ -24,6 +50,10 @@ class Initializers(unittest.TestCase):
         two = [{"offset": 0, "slots": 1}, {"offset": 8, "slots": 1}]
         self.assertIsNone(
             compare_order(struct.pack("<QQ", 90, 22), two, symbols)["same_table_parent_first"]
+        )
+        unrelated = [{"offset": 0, "slots": 1}, {"offset": 8, "slots": 2}]
+        self.assertTrue(
+            compare_order(struct.pack("<QQQ", 77, 90, 22), unrelated, symbols)["same_table_parent_first"]
         )
 
     def test_section_extent(self):

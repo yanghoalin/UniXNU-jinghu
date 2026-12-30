@@ -20,7 +20,12 @@ def initializer_tables(data, pos, sections):
         require(owner == segment and size % 8 == 0 and offset % 8 == 0, "Initializer table alignment")
         require(start <= offset and offset + size <= start + length <= len(data), "Initializer bounds")
         require(vm - address == offset - start, "Initializer mapping")
-        yield {"segment": segment.rstrip(b"\0").decode("ascii"), "offset": offset, "slots": size // 8}
+        yield {
+            "segment": segment.rstrip(b"\0").decode("ascii"),
+            "offset": offset,
+            "slots": size // 8,
+            "address": hex(vm),
+        }
 
 
 def compare_order(data, tables, symbols):
@@ -35,7 +40,7 @@ def compare_order(data, tables, symbols):
                     hits[label].append((start, index))
     parent, child = hits["parent"], hits["child"]
     order = None
-    if len(tables) == len(parent) == len(child) == 1 and parent[0] != child[0]:
+    if len(parent) == len(child) == 1 and parent[0][0] == child[0][0] and parent[0] != child[0]:
         order = parent[0][1] < child[0][1]
     return {
         "same_table_parent_first": order,

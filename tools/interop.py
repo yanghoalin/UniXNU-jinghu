@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import peer_inputs as peer
-from . import peer_ram, thp
+from . import peer_ram, peer_vectors, thp
 from .host import STRICT, build_run
 from .sources import ROOT
 from .validation import require
@@ -60,6 +60,8 @@ def main():
     )
     with TemporaryDirectory() as temp:
         result = run(Path(temp), flags)
+    _, vectors = peer_vectors.inputs()
+    require(result["memory"] == vectors, "Measured RAM comparisons differ from exported vectors")
     for line in [*result["display"], *result["touch"]["host"]]:
         print(line)
     for name, record in result["memory"].items():

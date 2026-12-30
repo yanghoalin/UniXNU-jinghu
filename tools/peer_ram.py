@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from hashlib import sha256
 
 from . import ram, ram_review
 from .host import STRICT, execute
@@ -68,9 +69,10 @@ def run(out, repo, flags=()):
     results = {}
     for name, source, sku, status, expected, cap, high in cases():
         dtb = out / f"cross-{name}.dtb"
+        data = source.encode("ascii")
         subprocess.run(
             ["dtc", "-I", "dts", "-O", "dtb", "-o", dtb, "-"],
-            input=source.encode("ascii"),
+            input=data,
             check=True,
             timeout=10,
         )
@@ -81,9 +83,13 @@ def run(out, repo, flags=()):
         boundary = (cap, cap & ~0x3FFF, high * ram.GIB) if code == "ok" else (0, 0, 0)
         require(tuple(map(int, (end4, end16, excluded))) == boundary, f"{name}: capacity range")
         results[name] = {
+            "dts_sha256": sha256(data).hexdigest(),
+            "sku_gib": sku,
             "mu": hex(int(mu[2])),
-            "local_fixed_prefix": hex(cap) if cap else None,
+            "local_fixed_prefix": hex(int(local)) if int(local) else None,
             "peer": code,
+            "peer_4k": hex(int(end4)) if code == "ok" else None,
             "peer_16k": hex(int(end16)) if code == "ok" else None,
+            "high_excluded": hex(int(excluded)) if code == "ok" else None,
         }
     return results
