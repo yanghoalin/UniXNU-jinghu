@@ -100,6 +100,7 @@ jobs:
           echo '### Additional symbol comparison only. No driver execution.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/driver-objects.json >> "$GITHUB_STEP_SUMMARY"
       - name: Record static storage class symbols without loading the kernel
+        if: success() || failure()
         run: |
           kernel=$(find build/unixnu -name 'mach.development.bcm2837.unstripped.noctf' -type f -print -quit)
           test -s "$kernel"

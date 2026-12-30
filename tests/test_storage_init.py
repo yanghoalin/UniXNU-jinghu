@@ -2,13 +2,42 @@
 
 import struct
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from tools.init_map import owners
+from tools.init_map import inspect_map, owners
 from tools.macho_symbols import section_addresses
 from tools.storage_init import CHILD, PARENT, compare_order, initializer_tables
 
 
 class Initializers(unittest.TestCase):
+    def test_binary_literals_in_apple_map(self):
+        rows = (
+            b"# Path: /tmp/\x86kernel\r\n# Object files:\r\n"
+            b"[ 11] /tmp/libStorage.a[9](IOBlockStorageDevice.o)\n"
+            b"[  5] /tmp/libStorage.a(XringUfsBlock.o)\n"
+            b"[  6] /tmp/libStorage.a(XringUfs\x86Block.o)\n"
+            b"# Sections:\n# Address Size Segment Section\n"
+            b"# Symbols:\n# Address\tSize\tFile\tName\n"
+            b"0x100 0x8 [ 11] init\n0x108 0x8 [  5] init\n"
+            b"0x110 0x8 [ 6] literal \x86\xff\x00\n"
+            b"# Dead Stripped Symbols:\n# Address Size File Name\n0x100 0x8 [ 5] old\n"
+        )
+        tables = [{"address": "0x100", "segment": "__DATA_CONST", "slots": 3}]
+        with TemporaryDirectory() as temp:
+            archive = Path(temp) / "libStorage.a"
+            path = archive.with_suffix(".map")
+            path.write_bytes(rows)
+            result = inspect_map(archive, tables)
+            self.assertTrue(result["same_table_parent_object_first"])
+            self.assertEqual(result["identified_objects"], 2)
+            self.assertEqual(result["mapped_slots"], 3)
+            self.assertEqual(result["live_records"], 3)
+            self.assertFalse(result["runtime_order_observed"])
+            path.write_bytes(rows.replace(b"# Symbols:", b"# Broken:"))
+            with self.assertRaisesRegex(ValueError, "No live rows"):
+                inspect_map(archive, tables)
+
     def test_link_map_ownership(self):
         header = [
             "# Object files:",
