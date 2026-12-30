@@ -24,6 +24,7 @@ IO_SOURCES = (
     (ROOT / "drivers/Goodix/jh_frame.c", ("_jh_decode", "_jh_changes", "_jh_pixel", "_jh_thp_length")),
     (ROOT / "drivers/Goodix/jh_spi.c", ("_jh_poll_coordinate", "_jh_read_into")),
     (ROOT / "drivers/Goodix/jh_info.c", ("_jh_info_read", "_jh_info_decode", "_jh_poll")),
+    (ROOT / "drivers/Display/jh_stage.c", ("_jh_make_codes", "_jh_render_band", "_jh_stage_frame")),
 )
 ANCHORS = tuple(symbol for _, names in IO_SOURCES for symbol in names)
 LINK_ENV = "XNU_EXTRA_LD_ARCHIVES"

@@ -1,4 +1,4 @@
-"""Compile two independent O1 I/O objects with the kernel's own IOKit recipe."""
+"""Compile independent O1 I/O objects with the kernel's own IOKit recipe."""
 
 from hashlib import sha256
 import json
@@ -7,13 +7,27 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from .macho_symbols import compare, read_symbols
-from .sources import CORE, SOC
+from .sources import CORE, REPOS, SOC
 from .validation import require
 
 SAMPLES = (
     (SOC / "drivers/XringUfs/XringUfs.cpp", b"_xring_ufs_ro_selftest"),
     (CORE / "drivers/GopFramebuffer/NativeGOPPresenter.cpp", b"_native_gop_handoff_call"),
+    (SOC / "drivers/XringUfs/XringUfsBlock.cpp", b"_xring_ufs_block_allocate"),
+    (REPOS / "IOStorageFamily/IOBlockStorageDevice.cpp", b"__ZTV20IOBlockStorageDevice"),
 )
+
+
+def storage_pair(kernel, block, base):
+    """Compare both directions and both sets of imports. Do not link or register classes."""
+    outside = (block.needed | base.needed) - (kernel.defined | block.defined | base.defined)
+    return {
+        "block_imports_supplied_by_base_only": len((block.needed - kernel.defined) & base.defined),
+        "base_imports_supplied_by_block_only": len((base.needed - kernel.defined) & block.defined),
+        "overlapping_definitions": len(block.defined & base.defined),
+        "missing_count": len(outside),
+        "missing_sample": [s[:125].decode("ascii", "backslashreplace") for s in sorted(outside)[:16]],
+    }
 
 
 def compile_command(record, source, destination, osfmk):
@@ -72,11 +86,24 @@ def audit(tree, native, record_path, out):
     kernel = read_symbols(native.read_bytes(), 2)
     require(kernel.defined, "No external definitions in kernel")
     results = {}
+    objects = {}
     with TemporaryDirectory(dir=out) as temp:
         for source, anchor in SAMPLES:
             name = source.stem
             dest = Path(temp) / (name + ".o")
             command = compile_command(record, source, dest, tree / ".cache/xnu-work/osfmk")
+            if name in ("XringUfsBlock", "IOBlockStorageDevice"):
+                headers = tree / "build/storage-abi/include"
+                require((headers / "IOKit/storage/IOBlockStorageDevice.h").is_file(), "Storage headers")
+                command += [
+                    "-I",
+                    str(headers),
+                    "-Wno-deprecated-declarations",
+                    "-Wno-missing-designated-field-initializers",
+                ]
+                if name == "IOBlockStorageDevice":
+                    # This unmodified public source has its own warning policy.
+                    command += ["-Wno-error"]
             run = subprocess.run(
                 command,
                 cwd=directory,
@@ -91,6 +118,7 @@ def audit(tree, native, record_path, out):
                 continue
             raw = dest.read_bytes()
             obj = read_symbols(raw, 1)
+            objects[name] = obj
             require(obj.deployment == ref.deployment, f"{name} deployment mismatch")
             require(anchor in obj.defined and obj.needed, f"{name} missing symbols")
             results[name] = {
@@ -103,8 +131,11 @@ def audit(tree, native, record_path, out):
             }
             print(name, json.dumps(results[name], sort_keys=True), flush=True)
     require(reference.read_bytes() == ref_data, "Reference object changed")
+    block = objects.get("XringUfsBlock")
+    base = objects.get("IOBlockStorageDevice")
     return {
         "objects": results,
+        "storage_pair": storage_pair(kernel, block, base) if block and base else None,
         "reference_deployment": list(ref.deployment),
         "kernel_external_definitions": len(kernel.defined),
         "kernel_sha256": sha256(native.read_bytes()).hexdigest(),

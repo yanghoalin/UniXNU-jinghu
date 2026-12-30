@@ -241,7 +241,7 @@ def main():
         "--link-io", action="store_true", help="Include the read-only UFS and Goodix code"
     )
     parser.add_argument(
-        "--driver-objects", action="store_true", help="Also compile two isolated I/O objects"
+        "--driver-objects", action="store_true", help="Also compile isolated I/O objects and compare imports"
     )
     parser.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1))
     args = parser.parse_args()

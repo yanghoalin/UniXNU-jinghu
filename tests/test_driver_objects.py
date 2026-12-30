@@ -5,9 +5,24 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from tools.driver_objects import compile_command
+from tools.driver_objects import compile_command, storage_pair
 from tools.driver_archive import ANCHORS, LINK_ENV, link_options
-from tools.macho_symbols import compare, read_symbols
+from tools.macho_symbols import Symbols, compare, read_symbols
+
+
+class StoragePairTests(unittest.TestCase):
+    def test_base_and_child_are_both_consumers(self):
+        def names(exports, imports):
+            return Symbols(None, frozenset(exports.split()), frozenset(imports.split()), frozenset())
+
+        kernel = names(b"k", b"")
+        block = names(b"a common", b"k b absent")
+        base = names(b"b common", b"k a absent service")
+        report = storage_pair(kernel, block, base)
+        self.assertEqual(report["block_imports_supplied_by_base_only"], 1)
+        self.assertEqual(report["base_imports_supplied_by_block_only"], 1)
+        self.assertEqual(report["overlapping_definitions"], 1)
+        self.assertEqual(report["missing_sample"], ["absent", "service"])
 
 
 def fixture(kind=1):
@@ -36,7 +51,7 @@ class DriverObjects(unittest.TestCase):
             with self.assertRaises(RuntimeError), link_options(Path("build/tree"), True):
                 flags = os.environ[LINK_ENV].split()
                 self.assertEqual(flags[1:], [f"-Wl,-u,{s}" for s in ANCHORS])
-                self.assertEqual(len(set(ANCHORS)), 10)
+                self.assertEqual(len(set(ANCHORS)), 13)
                 raise RuntimeError("build failed")
             self.assertNotIn(LINK_ENV, os.environ)
             with self.assertRaises(ValueError), link_options(Path("bad path"), True):
