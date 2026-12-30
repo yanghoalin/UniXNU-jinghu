@@ -11,6 +11,15 @@ from .validation import require
 BLOCK_SHA = "ef13fa0e52567104aeb1e10f54b90814005620874c4aa9b720b81999054b98bd"
 PLATFORM_SHA = "9a87dab14cc7a028bc5f692ceb1368b2ebe584de902f383f16b201f76cec66ac"
 
+# Keep tests separate so a bad transport response cannot mask a binding or
+# lookup failure. Their upstream code is generated from one reviewed revision.
+TESTS = (
+    ("ufs_readonly", "PASS UFS policy, range, chunks and completion"),
+    ("ufs_provider", "PASS UFS lookup:"),
+    ("ufs_binding", "PASS UFS binding:"),
+    ("ufs_start", "PASS UFS startup:"),
+)
+
 
 def extract(folder):
     nubs = region(
@@ -21,6 +30,16 @@ def extract(folder):
     (folder / "armdt_nubs.inc").write_text(nubs, encoding="utf8")
     src = pinned_text(SOC / "drivers/XringUfs/XringUfsBlock.cpp", BLOCK_SHA)
     parts = {
+        "protocol": region(src, "constexpr uint32_t kRegCap ", "inline void cleanToMemory(")
+        + region(src, "inline uint16_t readBe16(", "bool lookupUfshcCtrlRegion("),
+        "members": region(src, "    IOLock *ioLock_ =", "    uint32_t read32("),
+        "transfers": region(src, "    uint8_t allocTag()", "  public:\n    bool start(IOService"),
+        "protection": region(
+            src, "    IOReturn reportWriteProtection(", "    IOReturn getWriteCacheState("
+        ),
+        "lifecycle": region(
+            src, "bool XringUfsBlock::start(", "IOReturn XringUfsBlock::doAsyncReadWrite("
+        ),
         "lookup": "namespace {\n"
         + region(src, "bool lookupUfshcCtrlRegion(", "class XringUfsBlock final :"),
         "chunks": region(src, "constexpr uint32_t kMaxChunkBlocks", "constexpr size_t   kDataBufBytes"),
@@ -45,28 +64,19 @@ def run(out, flags=()):
         folder = Path(temp)
         extract(folder)
         provider = prepare(folder)
-        lookup = build_run(folder, "ufs-provider", compiler, [ROOT / "tests/ufs_provider.cpp"], [folder])
-        require(lookup.startswith("PASS UFS lookup:"), "Provider lookup replay failed")
-        bind = build_run(
-            folder,
-            "ufs-binding",
-            compiler,
-            [ROOT / "tests/ufs_binding.cpp"],
-            [folder, ROOT / "drivers/Storage"],
-        )
-        require(bind.startswith("PASS UFS binding:"), "Block binding replay failed")
-        result = build_run(
-            folder,
-            "ufs-block",
-            compiler,
-            [ROOT / "tests/ufs_readonly.cpp"],
-            [folder],
-        )
-    require(result.startswith("PASS UFS policy, range, chunks and completion"), "Block replay failed")
+        messages = []
+        for name, expected in TESTS:
+            line = build_run(
+                folder, name, compiler, [ROOT / f"tests/{name}.cpp"], [folder, ROOT / "drivers/Storage"]
+            )
+            require(line.startswith(expected), f"Storage replay failed: {name}")
+            messages.append(line)
     return {
-        "host": f"{result}\n{lookup}\n{bind}",
+        "host": "\n".join(messages),
         "platform_sha256": PLATFORM_SHA,
         "provider": provider,
+        "host_lifecycle_replayed": True,
+        "controller_simulated": True,
         "source_sha256": BLOCK_SHA,
         "real_io": False,
         "driver_started": False,
