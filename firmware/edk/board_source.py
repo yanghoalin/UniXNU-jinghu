@@ -18,7 +18,6 @@ SILICON = "Silicon/Xring/O1Pkg"
 SILICIUM = "e97f9b034687e383eb9404bf27517bfb4445e5ec"
 UPSTREAM = "https://github.com/Project-Silicium/Mu-Silicium.git"
 PROJECT_MODULES = (
-    "Mu_Basecore",
     "Common/Mu",
     "Common/Mu_OEM_Sample",
     "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl",
@@ -32,32 +31,21 @@ BASE_MODULES = (
     "SecurityPkg/DeviceSecurity/SpdmLib/libspdm",
 )
 
-COLLECTOR = "SecurityPkg/CryptoIndicatorTable/CryptoIndicatorTableDxe.inf"
-REGISTRATION = "SecurityPkg/Library/CryptoIndicatorRegistrationLib/CryptoIndicatorRegistrationLib"
-PHASES = {
-    "LibraryClasses": {
-        "AuthenticodeLib": "SecurityPkg/Library/BaseAuthenticodeLib/BaseAuthenticodeLib.inf",
-        "EcitEncodingLib": "SecurityPkg/Library/EcitEncodingLib/EcitEncodingLib.inf",
-        "ImageSecureBootVerificationResultTableLib": (
-            "SecurityPkg/Library/ImageSecureBootVerificationResultTableLib/"
-            "ImageSecureBootVerificationResultTableLib.inf"
-        ),
-        "CryptoIndicatorRegistrationLib": REGISTRATION + "Dxe.inf",
-    },
-    # Mu_Basecore SecurityPkg/CryptoIndicatorTable/README.md prescribes this
-    # runtime-only telemetry choice. AuthVariableLib and image checks stay enabled.
-    "LibraryClasses.common.DXE_RUNTIME_DRIVER": {
-        "CryptoIndicatorRegistrationLib": REGISTRATION + "Null.inf"
-    },
-}
+
+def basecore(work):
+    """Select the same unmodified Mu revision as the independent loader build."""
+    board_revision = module(work, "Mu_Basecore", True)
+    source = sources.pins()["edk2"]
+    base = work / "Mu_Basecore"
+    if board_revision != source["commit"]:
+        git(base, "fetch", "--no-tags", "--depth=1", source["git"], source["commit"])
+        git(base, "checkout", "--quiet", "--detach", source["commit"])
+    verify(base, source["commit"])
+    return {"silicium_original_basecore": board_revision, "Mu_Basecore": source["commit"]}
 
 
 def bind_platform(work):
-    """Supply the missing Mu library instances in the disposable copy only."""
-    base = work / "Mu_Basecore"
-    required = [COLLECTOR, *(name for group in PHASES.values() for name in group.values())]
-    for name in required:
-        require((base / name).is_file(), f"Missing Mu dependency: {name}")
+    """Keep all authentication and verification code in the selected upstream packages."""
     platform = work / PLATFORM
     dsc = platform / "jinghu.dsc"
     dxe = platform / "Include/DXE.inc"
@@ -67,9 +55,6 @@ def bind_platform(work):
     ):
         require(sha256(path.read_bytes()).hexdigest() == digest, f"Review new board input: {path.name}")
     lines = []
-    for phase, libraries in PHASES.items():
-        lines.append(f"[{phase}]")
-        lines.extend(f"  {name}|{provider}" for name, provider in libraries.items())
     # Only pre-OS consumers read through the EFI table. RealTimeClockRuntimeDxe
     # still provides that table via the original VirtualRealTimeClockLib.
     rtc = platform / "Library/ReadOnlyTime"
@@ -79,14 +64,10 @@ def bind_platform(work):
     for module_type in ("DXE_DRIVER", "UEFI_DRIVER", "UEFI_APPLICATION"):
         lines.append(f"[LibraryClasses.common.{module_type}]")
         lines.append("  RealTimeClockLib|jinghuPkg/Library/ReadOnlyTime/ReadOnlyTime.inf")
-    lines.extend(("[Components]", "  " + COLLECTOR, ""))
+    lines.append("")
     dsc.write_text(
         dsc.read_text(encoding="utf8") + "\n" + "\n".join(lines), encoding="utf8", newline="\n"
     )
-    anchor = "INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf"
-    text = dxe.read_text(encoding="utf8")
-    require(text.count(anchor) == 1, "Check security module order")
-    dxe.write_text(text.replace(anchor, f"INF {COLLECTOR}\n  {anchor}"), encoding="utf8", newline="\n")
 
 
 def copy_packages(work):
@@ -138,6 +119,7 @@ def stage(work):
     git(work, "checkout", "--quiet", "--detach", SILICIUM)
     verify(work, SILICIUM)
     versions["silicium"] = SILICIUM
+    versions.update(basecore(work))
     for name in PROJECT_MODULES:
         versions[name] = module(work, name, True)
     for name in BASE_MODULES:
