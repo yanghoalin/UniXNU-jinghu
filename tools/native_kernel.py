@@ -101,7 +101,7 @@ def executable_info(data):
     }
 
 
-def prepare(jobs):
+def prepare(jobs, link_io=False):
     # Check each pinned input before importing or executing its Python modules.
     checked = sources.check("kernel")
     from .integration import context_factory
@@ -148,7 +148,13 @@ def prepare(jobs):
     staged = ctx.work / "staged/ArmCpu"
     cpu_digest = stage_cpu.stage(ctx.board, cpu.path, staged)
     cpu.path = staged
+    if link_io:
+        from .driver_archive import RECIPE
+
+        ctx.board["kernel"]["archives"].append(RECIPE)
+        require(kernel.archive_plan(ctx)[-1] == ("script", RECIPE), "I/O archive missing from plan")
     plan = {
+        "io_archive_requested": link_io,
         "profile": ctx.board["board"]["os_profile"],
         "source": checked["revisions"]["xnu"],
         "version": version["UNIXNU_XNU_VERSION"],
@@ -188,9 +194,10 @@ def verify_reader(native):
     subprocess.run([sys.executable, "-I", "-B", str(script), str(native)], check=True, timeout=120)
 
 
-def link(ctx, modules):
+def link(ctx, modules, link_io=False):
     from .upstream import cli, kernel
     from .linked_layout import replay
+    from .driver_archive import ARCHIVE, link_options, verify_link
 
     require(
         platform.system() in {"Darwin", "Linux"}, "Linking needs Xcode or the UniXNU Linux toolchain"
@@ -198,13 +205,13 @@ def link(ctx, modules):
     # Use only the native build functions. Image and release commands stay locked on this example board.
     cli.tree.assemble(ctx, modules)
     kernel.preflight(ctx)
-    with cli.toolchain.environment(ctx):
+    with cli.toolchain.environment(ctx), link_options(ctx.tree, link_io):
         kernel.build(ctx, modules)
     native = ctx.tree / ctx.board["kernel"]["prelink"]["kernel"]
     data = native.read_bytes()
     result = executable_info(data)
     sizes = {}
-    for name in ARCHIVES:
+    for name in (*ARCHIVES, ARCHIVE) if link_io else ARCHIVES:
         archive = ctx.tree / "build" / name
         with archive.open("rb") as handle:
             require(handle.read(8) == b"!<arch>\n", f"Archive format: {name}")
@@ -215,7 +222,9 @@ def link(ctx, modules):
     target = target_flag(record.read_text(encoding="utf8"))
     print("Verified IOKit target:", target, flush=True)
     layout, copied = replay(ctx, result, data, OUT)
+    io = verify_link(ctx.tree, data) if link_io else None
     return {
+        "linked_io": io,
         "kernel": result,
         "archives": sizes,
         "darwinboot_parser_accepted": True,
@@ -228,6 +237,9 @@ def link(ctx, modules):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--link", action="store_true", help="Run the native XNU build")
+    parser.add_argument(
+        "--link-io", action="store_true", help="Include the read-only UFS and Goodix code"
+    )
     parser.add_argument(
         "--driver-objects", action="store_true", help="Also compile two isolated I/O objects"
     )
@@ -252,9 +264,9 @@ def main():
     io_report = OUT / "driver-objects.json"
     if args.driver_objects:
         io_report.write_text('{"compiled": false}\n', encoding="utf8")
-    ctx, modules, plan = prepare(args.jobs)
+    ctx, modules, plan = prepare(args.jobs, args.link_io)
     print("Native kernel plan:", json.dumps(plan, sort_keys=True), flush=True)
-    extra = link(ctx, modules) if args.link else {}
+    extra = link(ctx, modules, args.link_io) if args.link else {}
     result = {**base, **plan, **extra, "status": "passed", "xnu_linked": args.link}
     encoded = json.dumps(result, indent=2, sort_keys=True)
     temp = report.with_suffix(".tmp")

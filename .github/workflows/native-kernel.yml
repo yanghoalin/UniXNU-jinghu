@@ -12,6 +12,8 @@ on:
       - 'tests/kernel_copy.c'
       - 'tests/test_linked_copy.py'
       - 'tools/driver_objects.py'
+      - 'tools/driver_archive.py'
+      - 'drivers/Goodix/**'
       - 'tools/macho_symbols.py'
       - 'tests/test_driver_objects.py'
       - 'tools/loader.py'
@@ -77,14 +79,14 @@ jobs:
           python3 -m unittest discover -s tests -p test_driver_objects.py
           python3 tools/sources.py --kernel-only
           python3 -m unittest discover -s tests -p test_linked_copy.py
-          python3 -m tools.native_kernel
+          python3 -m tools.native_kernel --link-io
       - name: Build and inspect the native ARM64e executable
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 -u -m tools.native_kernel --link --driver-objects -j 3
-          echo '### Native XNU only' >> "$GITHUB_STEP_SUMMARY"
+          python3 -u -m tools.native_kernel --link --link-io --driver-objects -j 3
+          echo '### Native XNU with UFS and Goodix code' >> "$GITHUB_STEP_SUMMARY"
           echo 'No extensions prelinked. No image, device access or boot test.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/kernel-link.json >> "$GITHUB_STEP_SUMMARY"
-          echo '### Separate I/O objects. Not linked or executed.' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Additional symbol comparison only. No driver execution.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/driver-objects.json >> "$GITHUB_STEP_SUMMARY"

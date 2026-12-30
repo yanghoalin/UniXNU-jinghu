@@ -1,9 +1,12 @@
 """IOKit recipe substitution and bounded Mach-O name checks on synthetic objects."""
 
+from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 
 from tools.driver_objects import compile_command
+from tools.driver_archive import ANCHORS, LINK_ENV, link_options
 from tools.macho_symbols import compare, read_symbols
 
 
@@ -27,6 +30,31 @@ def fixture(kind=1):
 
 
 class DriverObjects(unittest.TestCase):
+    def test_archive_scope(self):
+        with patch("tools.driver_archive.os") as os:
+            os.environ = {}
+            with self.assertRaises(RuntimeError), link_options(Path("build/tree"), True):
+                flags = os.environ[LINK_ENV].split()
+                self.assertEqual(flags[1:], [f"-Wl,-u,{s}" for s in ANCHORS])
+                self.assertEqual(len(set(ANCHORS)), 10)
+                raise RuntimeError("build failed")
+            self.assertNotIn(LINK_ENV, os.environ)
+            with self.assertRaises(ValueError), link_options(Path("bad path"), True):
+                self.fail("unsafe path")
+            os.environ[LINK_ENV] = "existing"
+            with self.assertRaises(ValueError), link_options(Path("tree"), True):
+                self.fail("conflicting link options")
+            self.assertEqual(os.environ[LINK_ENV], "existing")
+
+    def test_c_recipe(self):
+        ref = "kern/startup.c"
+        rec = {"file": ref, "arguments": ["clang", "-c", ref, "-o", "startup.o"]}
+        flags = compile_command(rec, "jh_info.c", "io.o", "inc")
+        self.assertIn("-mgeneral-regs-only", flags)
+        self.assertNotIn("startup.o", flags)
+        with self.assertRaises(ValueError):
+            compile_command(rec, "candidate.cpp", "io.o", "inc")
+
     def test_names(self):
         s = read_symbols(fixture(), 1)
         self.assertEqual(s.deployment, (2, 17 << 16))

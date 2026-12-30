@@ -24,7 +24,9 @@ def compile_command(record, source, destination, osfmk):
         args.count(original) == 1 and args.count("-o") == 1 and "-c" in args,
         "Expected one IOKit translation unit",
     )
-    require(Path(original).name == "IOPlatformExpert.cpp", "Unexpected IOKit source")
+    is_c = Path(source).suffix == ".c"
+    expected = "startup.c" if is_c else "IOPlatformExpert.cpp"
+    require(Path(original).name == expected, "Unexpected kernel compile record")
     result = []
     i = 0
     while i < len(args):
@@ -43,11 +45,10 @@ def compile_command(record, source, destination, osfmk):
         elif token not in ("-MD", "-MMD", "-MP") and not token.startswith("-W"):
             result.append(token)
     require(result.count(str(destination)) == result.count(str(source)) == 1, "Recipe substitution")
+    result.extend(["-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter"])
+    if is_c:
+        return result + ["-mgeneral-regs-only"]
     return result + [
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-Wno-unused-parameter",
         "-Wno-c99-designator",
         "-Wno-reorder-init-list",
         "-Wno-deprecated-enum-enum-conversion",
@@ -108,6 +109,6 @@ def audit(tree, native, record_path, out):
         "kernel_external_definitions": len(kernel.defined),
         "kernel_sha256": sha256(native.read_bytes()).hexdigest(),
         "compiled": all(item["compiled"] for item in results.values()),
-        "linked_into_kernel": False,
+        "audit_objects_linked": False,
         "drivers_executed": False,
     }
