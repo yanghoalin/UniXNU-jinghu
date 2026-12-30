@@ -77,7 +77,7 @@ static EFI_STATUS memory(EFI_SYSTEM_TABLE *s, const void *tree) {
     }
     jh_window w;
     jh_region bank1 = {0x100000000ULL, 0x300000000ULL, 0};
-    if (!jh_largest(scratch, len / stride, bank1, &w))
+    if (!jh_largest(scratch, len / stride, bank1, 0, &w))
         return EFI_COMPROMISED_DATA;
     line(s, "Bank1 free start", w.start);
     line(s, "Bank1 free bytes (zero bias)", w.length);
@@ -97,13 +97,14 @@ static EFI_STATUS memory(EFI_SYSTEM_TABLE *s, const void *tree) {
         jh_region prefix = {0};
         jh_window joint = {0};
         int bounded = jh_main_prefix(&topology, &prefix);
-        if (bounded && !jh_largest(scratch, len / stride, prefix, &joint))
+        if (bounded && !jh_largest(scratch, len / stride, prefix, JH_O80_SAMPLE_BIAS, &joint))
             return EFI_COMPROMISED_DATA;
         line(s, "FDT header reservations", topology.header_reserved);
         line(s, "Main prefix end (0 if unavailable)", prefix.end);
-        line(s, "EFI and fixed FDT start (zero bias)", joint.start);
-        line(s, "EFI and fixed FDT bytes (zero bias)", joint.length);
-        line(s, "3 GiB in EFI and fixed FDT only (dynamic unresolved)",
+        line(s, "Sample XNU bias (not read from device)", JH_O80_SAMPLE_BIAS);
+        line(s, "EFI and fixed FDT start (sample bias)", joint.start);
+        line(s, "EFI and fixed FDT bytes (sample bias)", joint.length);
+        line(s, "3 GiB sample only (dynamic unresolved)",
              joint.length >= 0xc0000000ULL && jh_listed(&topology, joint.start, 0xc0000000ULL));
     }
     return EFI_SUCCESS;

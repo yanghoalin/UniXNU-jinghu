@@ -26,14 +26,16 @@ def replay(out, profile):
         out,
         "allocation",
         [*STRICT, "-std=gnu11", "-fshort-wchar"],
-        [ROOT / "tests/allocation_test.c"],
-        [EDK, EDK / "X64", out],
+        [ROOT / "tests/allocation_test.c", ROOT / "firmware/window.c"],
+        [EDK, EDK / "X64", out, ROOT / "firmware"],
     )
     require(result.startswith("PASS "), "Allocation replay")
     return {
         "test": result,
         "request_bytes": window,
         "zero_bias_first": hex(lo),
+        "example_link_run": 52652010688,
+        "example_bias_first": "0x10d004000",
         "offline_dts_start": "0x110000000",
         "dts_base_enforced": False,
         "actual_allocation_performed": False,

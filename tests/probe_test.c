@@ -159,13 +159,16 @@ static void check_runs(void) {
                         {0x110001000ULL, 0x1ff000000ULL, 1},
                         {0x800000000ULL, 0x840000000ULL, 1}};
     jh_window w;
-    assert(jh_largest(regs, 4, limits, &w));
+    assert(jh_largest(regs, 4, limits, 0, &w));
     assert(w.runs == 2 && w.start == 0x200000000ULL && w.length == 0x100000000ULL);
-    assert(jh_largest(regs, 1, limits, &w) && w.start == 0x112000000ULL);
+    assert(jh_largest(regs, 1, limits, 0, &w) && w.start == 0x112000000ULL);
+    assert(jh_largest(regs, 1, limits, JH_O80_SAMPLE_BIAS, &w) && w.start == 0x113004000ULL);
+    assert(!jh_largest(regs, 1, limits, 0x2000000, &w));
+    assert(!jh_largest(regs, 1, limits, 1, &w));
     regs[0].end++;
-    assert(!jh_largest(regs, 1, limits, &w));
-    assert(!jh_largest(regs, 2049, limits, &w));
-    assert(!jh_largest(NULL, 1, limits, &w));
+    assert(!jh_largest(regs, 1, limits, 0, &w));
+    assert(!jh_largest(regs, 2049, limits, 0, &w));
+    assert(!jh_largest(NULL, 1, limits, 0, &w));
     assert(DarwinWindowSizeValid(0xc0000000ULL));
     assert(!DarwinWindowSizeValid(0x1f3ffe000ULL));
 }
@@ -216,6 +219,9 @@ static void tree_test(const char *path, int factory) {
         if (mode == 8) {
             assert(strstr(report[12], "O80 FDT accepted 0x0000000000000001"));
             assert(strstr(report[13], factory ? "0000000200000000" : "0000000300000000"));
+            assert(strstr(report[lines - 5], "0000000001004000"));
+            assert(strstr(report[lines - 4], "000000010d004000"));
+            assert(strstr(report[lines - 3], factory ? "00000000f2ffa000" : "0000000032ffc000"));
             assert(strstr(report[lines - 2], factory ? "0000000000000001" : "0000000000000000"));
         } else
             assert(strstr(report[12], "O80 FDT accepted 0x0000000000000000"));

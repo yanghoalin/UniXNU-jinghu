@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+#include "window.h"
 
 #ifdef NDEBUG
 #error Tests require assertions
@@ -81,11 +82,56 @@ static UINT64 simulate(UINT64 bias, UINT64 size, int ok) {
     return answer;
 }
 
+// Compare capacity, not the first address picked. DarwinBoot tries descriptors
+// in firmware order while the diagnostic reports the largest sorted interval.
+static int compare_capacity(UINT64 bias) {
+    jh_region scratch[8];
+    const jh_region limits = {MAIN_START, MAIN_END, 0};
+    for (UINTN i = 0; i < count; ++i) {
+        UINT64 lo = map[i].PhysicalStart;
+        scratch[i] = (jh_region){lo, lo + (map[i].NumberOfPages << 12),
+                                  map[i].Type == EfiConventionalMemory};
+    }
+    jh_window best;
+    assert(jh_largest(scratch, count, limits, bias, &best));
+    int fits = best.length >= REQUEST;
+    UINT64 chosen = simulate(bias, REQUEST, fits);
+    if (fits)
+        assert((chosen & JH_BLOCK_MASK) == bias);
+    return fits;
+}
+
+static unsigned compare_layouts(void) {
+    unsigned changes = 0;
+    for (unsigned bits = 0; bits < 256; ++bits) {
+        for (unsigned reverse = 0; reverse <= 1; ++reverse) {
+            for (unsigned skew = 0; skew <= 1; ++skew) {
+                reset();
+                for (unsigned i = 0; i < 8; ++i) {
+                    unsigned slot = reverse ? 7 - i : i;
+                    UINT64 lo = 0x110000000ULL + slot * 0x20000000ULL + skew * 4096;
+                    region((bits & (1u << slot)) ? EfiConventionalMemory : EfiReservedMemoryType,
+                           lo, lo + 0x20000000ULL);
+                }
+                int zero = compare_capacity(0);
+                int sample = compare_capacity(JH_O80_SAMPLE_BIAS);
+                assert(zero || !sample);
+                if (zero != sample)
+                    ++changes;
+                compare_capacity(0x4000);
+                compare_capacity(0x1ffc000);
+            }
+        }
+    }
+    return changes;
+}
+
 int main(void) {
     // One free descriptor, modelled on the 12 GiB community firmware table.
     reset();
     region(EfiConventionalMemory, MAIN_START, MAIN_END);
     assert(simulate(0, REQUEST, 1) == MAIN_START);
+    assert(simulate(JH_O80_SAMPLE_BIAS, REQUEST, 1) == 0x10d004000ULL);
     assert(simulate(0x4000, REQUEST, 1) == MAIN_START + 0x4000);
     assert(simulate(0x1ffc000, REQUEST, 1) == MAIN_START + 0x1ffc000);
     simulate(0, 0x200000000ULL, 0);
@@ -94,6 +140,7 @@ int main(void) {
     region(EfiConventionalMemory, 0x170000000ULL, 0x1d0000000ULL);
     region(EfiConventionalMemory, 0x110000000ULL, 0x170000000ULL);
     assert(simulate(0, REQUEST, 1) == 0x110000000ULL);
+    simulate(JH_O80_SAMPLE_BIAS, REQUEST, 0);
     simulate(0x4000, REQUEST, 0);
     // Four KiB reserved in the middle prevents the otherwise valid allocation.
     reset();
@@ -117,7 +164,9 @@ int main(void) {
     region(EfiConventionalMemory, 0x800000000ULL, 0x900000000ULL);
     region(EfiConventionalMemory, MAIN_START, MAIN_END);
     assert(simulate(0, REQUEST, 1) == 0x800000000ULL);
-    puts("PASS 10 synthetic allocations: alignment, bias, adjacent descriptors, holes, larger "
-         "template, retry and alternate banks");
+    unsigned changes = compare_layouts();
+    assert(changes);
+    printf("PASS 12 targeted allocations and 4096 capacity comparisons, "
+           "%u of 1024 maps lose the zero-bias fit at the sample bias\n", changes);
     return 0;
 }

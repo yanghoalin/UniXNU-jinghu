@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "window.h"
 
-static void save_run(jh_window *best, uint64_t start, uint64_t end) {
-    const uint64_t mask = 0x1ffffffu; // DarwinBoot 32 MiB alignment, zero image bias.
-    if (start > UINT64_MAX - mask)
+static void save_run(jh_window *best, uint64_t start, uint64_t end, uint64_t bias) {
+    if (start > UINT64_MAX - JH_BLOCK_MASK)
         return;
-    uint64_t aligned = (start + mask) & ~mask;
+    // Match AllocateWindow: round the descriptor up first, then add the offset.
+    uint64_t aligned = ((start + JH_BLOCK_MASK) & ~JH_BLOCK_MASK) + bias;
     if (end <= aligned)
         return;
     best->runs++;
@@ -15,8 +15,9 @@ static void save_run(jh_window *best, uint64_t start, uint64_t end) {
     }
 }
 
-int jh_largest(jh_region *map, size_t n, jh_region limits, jh_window *result) {
-    if (!map || !result || !n || n > 2048 || limits.start >= limits.end)
+int jh_largest(jh_region *map, size_t n, jh_region limits, uint64_t bias, jh_window *result) {
+    if (!map || !result || !n || n > 2048 || limits.start >= limits.end ||
+        bias > JH_BLOCK_MASK || (bias & 4095))
         return 0;
     for (size_t i = 0; i < n; ++i) {
         jh_region r = map[i];
@@ -41,12 +42,12 @@ int jh_largest(jh_region *map, size_t n, jh_region limits, jh_window *result) {
         if (start >= end)
             continue;
         if (start != hi || lo == hi) {
-            save_run(&best, lo, hi);
+            save_run(&best, lo, hi, bias);
             lo = start;
         }
         hi = end;
     }
-    save_run(&best, lo, hi);
+    save_run(&best, lo, hi, bias);
     *result = best;
     return 1;
 }
