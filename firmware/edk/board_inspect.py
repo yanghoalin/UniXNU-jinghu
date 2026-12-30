@@ -23,9 +23,26 @@ DRIVERS = ("O1FdtDxe", "O1GopDxe", "O1PmicKeyDxe", "O1UfsDxe", "O1AcpiDxe")
 
 
 def single(payload, tag):
-    (part,) = list(sections(payload))
-    require(part[0] == tag, f"Expected section type {tag:#x}")
-    return part[1]
+    parts = list(sections(payload))
+    kinds = [(hex(kind), len(body)) for kind, body in parts[:6]]
+    require(len(parts) == 1 and parts[0][0] == tag, f"Expected one {tag:#x} section, saw {kinds}")
+    return parts[0][1]
+
+
+def nested_volume(raw):
+    # GenSec inserts one zero-filled RAW section before an aligned FV_IMAGE.
+    # The two 4-byte section headers count towards the FV data offset.
+    if raw[3:4] != b"\x19":
+        return single(raw, 0x17)
+    length = int.from_bytes(raw[:3], "little")
+    offset = length + 4
+    require(8 <= offset <= 65536 and offset & (offset - 1) == 0, "Invalid FV alignment")
+    require(not any(raw[4:length]), "Nonzero RAW alignment bytes")
+    fv = single(raw[length:], 0x17)
+    require(len(fv) >= 48, "Truncated aligned FV")
+    exponent = (unpack_from("<I", fv, 44)[0] >> 16) & 31
+    require(offset == 1 << exponent, f"FV alignment {1 << exponent} at offset {offset}")
+    return fv
 
 
 def decompress(guided):
@@ -35,7 +52,7 @@ def decompress(guided):
     stream = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=128 << 20)
     raw = stream.decompress(guided[skip - 4 :], max_length=32 << 20)
     require(stream.eof and not stream.unused_data, "Incomplete or concatenated data")
-    return single(raw, 0x17)
+    return nested_volume(raw)
 
 
 def main_volume(fd):

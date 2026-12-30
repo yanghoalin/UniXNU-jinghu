@@ -11,8 +11,8 @@ from firmware.edk.board_inspect import LZMA_SECTION, decompress, identifier, mai
 from firmware.edk.board_source import stage
 
 
-def wrapped(data, kind=0x17):
-    section = (len(data) + 4).to_bytes(3, "little") + bytes([kind]) + data
+def wrapped(data, kind=0x17, prefix=b""):
+    section = prefix + (len(data) + 4).to_bytes(3, "little") + bytes([kind]) + data
     return (
         LZMA_SECTION.bytes_le
         + struct.pack("<HH", 24, 1)
@@ -24,6 +24,28 @@ class FirmwareReader(unittest.TestCase):
     def test_round_trip(self):
         payload = bytes(range(256)) * 8
         self.assertEqual(decompress(wrapped(payload)), payload)
+
+    def test_aligned_image(self):
+        for exponent in (3, 12, 16):
+            size = (1 << exponent) - 4
+            pad = size.to_bytes(3, "little") + b"\x19" + bytes(size - 4)
+            payload = bytes(44) + struct.pack("<I", exponent << 16)
+            self.assertEqual(decompress(wrapped(payload, prefix=pad)), payload)
+
+    def test_only_one_zero_alignment_section(self):
+        image = bytes(44) + struct.pack("<I", 4 << 16)
+        pad = b"\x0c\x00\x00\x19" + bytes(8)
+        for prefix in (
+            pad + pad,
+            pad[:-1] + b"x",
+            b"\x04\x00\x00\x19",
+            b"\x08\x00\x00\x19" + bytes(4),
+            b"\x04\x00\x00\x17",
+        ):
+            with self.assertRaises(ValueError):
+                decompress(wrapped(image, prefix=prefix))
+        with self.assertRaises(ValueError):
+            decompress(wrapped(b"", prefix=pad))
 
     def test_wrong_compression_or_kind(self):
         packet = wrapped(b"test")
