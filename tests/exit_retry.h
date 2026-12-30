@@ -110,5 +110,7 @@ static void check_retries(void) {
     trial(0, 0, EFI_DEVICE_ERROR, HALTED, 1, 1);
     trial(0, 1, EFI_SUCCESS, FIRST_MAP_ERROR, 1, 0);
     trial(1, 2, EFI_SUCCESS, HALTED, 2, 1);
-    puts("PASS DarwinBoot retries: 7 controls, fresh keys, failed, before-exit and exit signals");
+    trial(2, 3, EFI_SUCCESS, HALTED, 3, 2);
+    trial(1, 0, EFI_DEVICE_ERROR, HALTED, 2, 2);
+    puts("PASS DarwinBoot retries: 9 controls, fresh keys, failed, before-exit and exit signals");
 }
