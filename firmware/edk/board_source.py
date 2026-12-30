@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from hashlib import sha256
 from pathlib import Path
 import shutil
 
@@ -29,6 +30,53 @@ BASE_MODULES = (
     sources.FDT_MODULE,
     "MdePkg/Library/MipiSysTLib/mipisyst",
 )
+
+COLLECTOR = "SecurityPkg/CryptoIndicatorTable/CryptoIndicatorTableDxe.inf"
+REGISTRATION = "SecurityPkg/Library/CryptoIndicatorRegistrationLib/CryptoIndicatorRegistrationLib"
+PHASES = {
+    "LibraryClasses": {
+        "AuthenticodeLib": "SecurityPkg/Library/BaseAuthenticodeLib/BaseAuthenticodeLib.inf",
+        "EcitEncodingLib": "SecurityPkg/Library/EcitEncodingLib/EcitEncodingLib.inf",
+        "ImageSecureBootVerificationResultTableLib": (
+            "SecurityPkg/Library/ImageSecureBootVerificationResultTableLib/"
+            "ImageSecureBootVerificationResultTableLib.inf"
+        ),
+        "CryptoIndicatorRegistrationLib": REGISTRATION + "Dxe.inf",
+    },
+    # Mu_Basecore SecurityPkg/CryptoIndicatorTable/README.md prescribes this
+    # runtime-only telemetry choice. AuthVariableLib and image checks stay enabled.
+    "LibraryClasses.common.DXE_RUNTIME_DRIVER": {
+        "CryptoIndicatorRegistrationLib": REGISTRATION + "Null.inf"
+    },
+}
+
+
+def bind_platform(work):
+    """Supply the missing Mu library instances in the disposable copy only."""
+    base = work / "Mu_Basecore"
+    required = [COLLECTOR, *(name for group in PHASES.values() for name in group.values())]
+    for name in required:
+        require((base / name).is_file(), f"Missing Mu dependency: {name}")
+    platform = work / PLATFORM
+    dsc = platform / "jinghu.dsc"
+    dxe = platform / "Include/DXE.inc"
+    for path, digest in (
+        (dsc, "487f12c9d30adac550552d0717486479ef6e70339b3a29df873456218193daea"),
+        (dxe, "ea9457bed0f94419a89a771985fe2a348b523ad83bf3a5d8d58b767035b9c73b"),
+    ):
+        require(sha256(path.read_bytes()).hexdigest() == digest, f"Review new board input: {path.name}")
+    lines = []
+    for phase, libraries in PHASES.items():
+        lines.append(f"[{phase}]")
+        lines.extend(f"  {name}|{provider}" for name, provider in libraries.items())
+    lines.extend(("[Components]", "  " + COLLECTOR, ""))
+    dsc.write_text(
+        dsc.read_text(encoding="utf8") + "\n" + "\n".join(lines), encoding="utf8", newline="\n"
+    )
+    anchor = "INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf"
+    text = dxe.read_text(encoding="utf8")
+    require(text.count(anchor) == 1, "Check security module order")
+    dxe.write_text(text.replace(anchor, f"INF {COLLECTOR}\n  {anchor}"), encoding="utf8", newline="\n")
 
 
 def copy_packages(work):
@@ -85,6 +133,7 @@ def stage(work):
     for name in BASE_MODULES:
         versions["Mu_Basecore/" + name] = module(work / "Mu_Basecore", name, True)
     copy_packages(work)
+    bind_platform(work)
     return versions
 
 

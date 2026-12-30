@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [bringup/xnu-link]
-    paths: ['.github/workflows/uefi-pair.yml', 'firmware/edk/**', 'tests/test_efi_pair.py', 'sources.json']
+    paths: ['.github/workflows/uefi-pair.yml', 'firmware/edk/inputs.py', 'firmware/edk/pair.py', 'firmware/edk/volume.py', 'tests/test_efi_pair.py', 'sources.json']
 
 permissions:
   contents: read
