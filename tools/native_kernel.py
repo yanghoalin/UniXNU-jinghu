@@ -37,6 +37,7 @@ def executable_info(data):
     pos, end = 32, 32 + size
     require(end <= len(data) and count <= size // 8, "Mach-O load command table")
     regions = []
+    segments = []
     extents = []
     entry = None
     for _ in range(count):
@@ -55,6 +56,16 @@ def executable_info(data):
             if vsize:
                 require(address + vsize < 1 << 64, "Overflowing virtual segment")
                 extents.append((address, address + vsize))
+                segments.append(
+                    {
+                        "name": name.rstrip(b"\0").decode("ascii"),
+                        "address": hex(address),
+                        "span": vsize,
+                        "offset": start,
+                        "file_bytes": nbytes,
+                        "sha256": sha256(memoryview(data)[start : start + nbytes]).hexdigest(),
+                    }
+                )
             if prot & 4 and nbytes:
                 regions.append((address, nbytes, start, name.rstrip(b"\0").decode("ascii")))
         elif cmd == 5:  # LC_UNIXTHREAD / ARM_THREAD_STATE64
@@ -78,6 +89,7 @@ def executable_info(data):
     return {
         "format": "MH_EXECUTE",
         "arch": "arm64e",
+        "segments": segments,
         "executable_segments": [region[-1] for region in regions],
         "entry_segment": segment,
         "virtual_base": hex(base),
@@ -189,7 +201,8 @@ def link(ctx, modules):
     with cli.toolchain.environment(ctx):
         kernel.build(ctx, modules)
     native = ctx.tree / ctx.board["kernel"]["prelink"]["kernel"]
-    result = executable_info(native.read_bytes())
+    data = native.read_bytes()
+    result = executable_info(data)
     sizes = {}
     for name in ARCHIVES:
         archive = ctx.tree / "build" / name
@@ -197,16 +210,17 @@ def link(ctx, modules):
             require(handle.read(8) == b"!<arch>\n", f"Archive format: {name}")
         sizes[archive.name] = archive.stat().st_size
     record = native.parent / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
-    print("Linked XNU:", json.dumps(result, sort_keys=True), flush=True)
+    print("Linked XNU:", result["arch"], result["bytes"], result["sha256"], flush=True)
     verify_reader(native)
     target = target_flag(record.read_text(encoding="utf8"))
     print("Verified IOKit target:", target, flush=True)
-    layout = replay(ctx, result, OUT)
+    layout, copied = replay(ctx, result, data, OUT)
     return {
         "kernel": result,
         "archives": sizes,
         "darwinboot_parser_accepted": True,
         "offline_layout": layout,
+        "offline_copy": copied,
         "iokit_target": target,
     }
 

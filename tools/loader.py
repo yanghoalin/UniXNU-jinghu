@@ -4,16 +4,16 @@ import ast
 import struct
 import subprocess
 
-from .sources import REPOS, ROOT
-from .upstream import devicetree as dt
+from .sources import CORE, ROOT
 from .validation import require
 
+PACKAGE = CORE / "drivers/DarwinBoot"
+DRIVER = PACKAGE / "DarwinBootPkg/Driver"
 
-def harness():
-    package = REPOS / "UniXNU/drivers/DarwinBoot"
-    driver = package / "DarwinBootPkg/Driver"
-    upstream = (package / "Test/test-adt-window.py").read_text(encoding="utf-8")
-    definitions = {
+
+def constants(script):
+    upstream = (PACKAGE / "Test" / script).read_text(encoding="utf-8")
+    return {
         a.targets[0].id: a.value.value
         for a in ast.parse(upstream).body
         if isinstance(a, ast.Assign)
@@ -21,23 +21,36 @@ def harness():
         and isinstance(a.value, ast.Constant)
         and isinstance(a.value.value, str)
     }
-    source = (driver / "DarwinBoot.c").read_text(encoding="utf-8")
 
-    def between(start, end):
-        i = source.index(start)
-        return source[i : source.index(end, i)]
+
+def between(source, start, end):
+    i = source.index(start)
+    return source[i : source.index(end, i)]
+
+
+def place_image(source):
+    return between(
+        source, "STATIC\nVOID\nPlaceImage (", "// The table for free memory outside the window"
+    )
+
+
+def harness():
+    definitions = constants("test-adt-window.py")
+    source = (DRIVER / "DarwinBoot.c").read_text(encoding="utf-8")
 
     wrapper = (
         definitions["preamble"]
-        + between("STATIC\nBOOLEAN\nAdtNode (", "STATIC\nBOOLEAN\nValidTrustCaches")
-        + between("STATIC\nVOID\nPlaceImage (", "// The table for free memory outside the window")
+        + between(source, "STATIC\nBOOLEAN\nAdtNode (", "STATIC\nBOOLEAN\nValidTrustCaches")
+        + place_image(source)
         + definitions["entry"]
         + (ROOT / "tests/loader_main.c").read_text(encoding="utf-8")
     )
-    return driver, wrapper
+    return DRIVER, wrapper
 
 
 def validate(compiler, board, fdt, work):
+    from .upstream import devicetree as dt
+
     driver, wrapper = harness()
     source = work / "loader_reader.c"
     source.write_text(wrapper, encoding="utf-8", newline="\n")

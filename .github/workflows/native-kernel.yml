@@ -8,6 +8,9 @@ on:
       - '.github/workflows/native-kernel.yml'
       - 'tools/native_kernel.py'
       - 'tools/linked_layout.py'
+      - 'tools/linked_copy.py'
+      - 'tests/kernel_copy.c'
+      - 'tests/test_linked_copy.py'
       - 'tools/loader.py'
       - 'tests/loader_main.c'
       - 'dts/**'
@@ -69,6 +72,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_native_kernel.py
           python3 tools/sources.py --kernel-only
+          python3 -m unittest discover -s tests -p test_linked_copy.py
           python3 -m tools.native_kernel
       - name: Build and inspect the native ARM64e executable
         env:

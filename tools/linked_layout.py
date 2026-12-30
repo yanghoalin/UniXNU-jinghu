@@ -1,4 +1,4 @@
-"""Calculate a candidate layout for the linked file and the generated O80 ADT. No memory access."""
+"""Calculate a candidate layout, then check the same inputs in an isolated host buffer."""
 
 import subprocess
 import sys
@@ -45,7 +45,8 @@ def verify(kernel, bounds, size, expected_window, values):
     }
 
 
-def replay(ctx, kernel, out):
+def replay(ctx, kernel, data, out):
+    from .linked_copy import copy_and_verify
     from .loader import harness
     from .stock import ranges
     from .upstream import devicetree as dt
@@ -77,4 +78,5 @@ def replay(ctx, kernel, out):
         check=True,
         timeout=10,
     )
-    return verify(kernel, bounds, len(raw), expected, tuple(map(int, result.stdout.split())))
+    layout = verify(kernel, bounds, len(raw), expected, tuple(map(int, result.stdout.split())))
+    return layout, copy_and_verify(compiler, out, kernel, data, raw, layout)
