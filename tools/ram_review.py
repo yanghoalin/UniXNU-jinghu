@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import ram
 from .host import execute
+from .ram_detail import details
 from .ram_topology import compile_checker, stock_summary
 from .validation import require
 
@@ -55,6 +56,13 @@ def run(out, objects=None):
         end, *totals = map(int, execute([checker, dtb]).split())
         require(tuple(totals) == counts, f"{name}: fixed/header/dynamic counts {totals}")
         summary = stock_summary(checker, dtb)
+        detail = details(checker, mu, dtb)
+        require(detail["parser_result"] == original, "Inconsistent Mu result")
+        require(len(detail["banks"]) == 3, "Expected three ranges")
+        fixed = sum("reg" in record for record in detail["reserved"])
+        pools = len(detail["reserved"]) - fixed
+        header_count = len(detail["memreserve"])
+        require((fixed + header_count, header_count, pools) == counts, "Reservation detail mismatch")
         require(summary["bank_bytes"] == [3 << 30, 8 << 30, 1 << 30], f"{name}: unexpected banks")
         require(
             tuple(summary[k] for k in ("fixed", "header_subset", "dynamic")) == counts,

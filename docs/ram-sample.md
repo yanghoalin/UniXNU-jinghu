@@ -1,5 +1,15 @@
 # 12 GB 与 16 GB 的内存对照
 
+**详细区间仅供本地核对**。根据 [ericzhi 的建议](https://github.com/yanghoalin/UniXNU-jinghu/issues/1#issuecomment-8222028405)，用同版合并后的原厂设备树生成单独的静态报告。只想分享容量时请继续使用下方的简表。
+
+```sh
+python -m tools.ram_detail --factory-dtb build/merged-o80.dtb --sku 12+512 --build OS4.0.6.0.XOXCNXM --out build/static-local.json
+```
+
+容量和版本由操作者填写。需要固定版 Mu 源码及下文的原厂树编译环境。输出包含合并文件摘要、根节点单元宽度、按字节计的十六进制左闭右开区间、启用的保留区与动态池、独立的头部保留表和 Mu 解析结果。跳过禁用节点，不导出节点名。这个文件含物理地址，请先在本地核对。它不能作为安卓运行时或 EFI 报告，也不能传给简表比较命令。
+
+12 GB 样本合并文件的 SHA-256 为 `a1baa4001a2828c474ad66d37a53d1a3b7aeb8d30031dec68650a16a9050e77f`。按有效区间和动态池逐条计数，24 条带 `no-map`、9 条带 `reusable`、3 条均未设置。Mu 读出总量 8 GiB、第二段 4 GiB、终点 `0x1ffffe000`。这份静态文件无法解释其余容量如何交接。
+
 优先回答一个问题。相同系统版本下，两台平板的原厂设备树、安卓运行时设备树和系统可见内存，分别能看到多少？三个来源分开记，EFI 最终内存表仍需另测。
 
 感谢 [a573364948 提出 16 GB 机型对照](https://github.com/yanghoalin/UniXNU-jinghu/issues/1#issuecomment-8220922672)。目前只有一份 [12 GB + 512 GB 记录](../fixtures/ram-12-512.json)。这份记录来自此前的安卓只读观察和同版本原厂包，二者没有在同一次启动中采集。
