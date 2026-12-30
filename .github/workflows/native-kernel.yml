@@ -80,14 +80,20 @@ jobs:
           python3 -m unittest discover -s tests -p test_driver_objects.py
           python3 tools/sources.py --kernel-only
           python3 -m unittest discover -s tests -p test_linked_copy.py
-          python3 -m tools.native_kernel --link-io
+          python3 -m tools.native_kernel --link-storage
       - name: Build and inspect the native ARM64e executable
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 -u -m tools.native_kernel --link --link-io --driver-objects -j 3
-          echo '### Native XNU with UFS, Goodix and frame staging code' >> "$GITHUB_STEP_SUMMARY"
+          python3 -u -m tools.native_kernel --link --link-storage --driver-objects -j 3
+          echo '### Diagnostic XNU link with both storage classes, Goodix and frame staging' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Class registration and constructor order are not validated for boot.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No extensions prelinked. No image, device access or boot test.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/kernel-link.json >> "$GITHUB_STEP_SUMMARY"
           echo '### Additional symbol comparison only. No driver execution.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/driver-objects.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Record static storage class symbols without loading the kernel
+        run: |
+          kernel=$(find build/unixnu -name 'mach.development.bcm2837.unstripped.noctf' -type f -print -quit)
+          test -s "$kernel"
+          xcrun nm -n "$kernel" | grep -E '(__GLOBAL__sub_I_(IOBlockStorageDevice|XringUfsBlock)|__ZTV(20IOBlockStorageDevice|13XringUfsBlock)$|_xring_ufs_block_(allocate|test_write_reject)$)'

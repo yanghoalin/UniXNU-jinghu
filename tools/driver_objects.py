@@ -10,11 +10,15 @@ from .macho_symbols import compare, read_symbols
 from .sources import CORE, REPOS, SOC
 from .validation import require
 
+UFS_SOURCE = SOC / "drivers/XringUfs/XringUfs.cpp"
+BLOCK_SOURCE = SOC / "drivers/XringUfs/XringUfsBlock.cpp"
+BASE_SOURCE = REPOS / "IOStorageFamily/IOBlockStorageDevice.cpp"
+
 SAMPLES = (
-    (SOC / "drivers/XringUfs/XringUfs.cpp", b"_xring_ufs_ro_selftest"),
+    (UFS_SOURCE, b"_xring_ufs_ro_selftest"),
     (CORE / "drivers/GopFramebuffer/NativeGOPPresenter.cpp", b"_native_gop_handoff_call"),
-    (SOC / "drivers/XringUfs/XringUfsBlock.cpp", b"_xring_ufs_block_allocate"),
-    (REPOS / "IOStorageFamily/IOBlockStorageDevice.cpp", b"__ZTV20IOBlockStorageDevice"),
+    (BLOCK_SOURCE, b"_xring_ufs_block_allocate"),
+    (BASE_SOURCE, b"__ZTV20IOBlockStorageDevice"),
 )
 
 
@@ -72,6 +76,24 @@ def compile_command(record, source, destination, osfmk):
     ]
 
 
+def object_command(tree, record, source, dest):
+    """The comparison and the archive must see the same definitions and ABI."""
+    command = compile_command(record, source, dest, tree / ".cache/xnu-work/osfmk")
+    if source in (BLOCK_SOURCE, BASE_SOURCE):
+        headers = tree / "build/storage-abi/include"
+        require((headers / "IOKit/storage/IOBlockStorageDevice.h").is_file(), "Storage headers")
+        command += [
+            "-I",
+            str(headers),
+            "-Wno-deprecated-declarations",
+            "-Wno-missing-designated-field-initializers",
+        ]
+        if source == BASE_SOURCE:
+            # This unmodified public source has its own warning policy.
+            command += ["-Wno-error"]
+    return command
+
+
 def audit(tree, native, record_path, out):
     record = json.loads(record_path.read_text(encoding="utf8").strip().removesuffix(","))
     directory = Path(record["directory"])
@@ -91,19 +113,7 @@ def audit(tree, native, record_path, out):
         for source, anchor in SAMPLES:
             name = source.stem
             dest = Path(temp) / (name + ".o")
-            command = compile_command(record, source, dest, tree / ".cache/xnu-work/osfmk")
-            if name in ("XringUfsBlock", "IOBlockStorageDevice"):
-                headers = tree / "build/storage-abi/include"
-                require((headers / "IOKit/storage/IOBlockStorageDevice.h").is_file(), "Storage headers")
-                command += [
-                    "-I",
-                    str(headers),
-                    "-Wno-deprecated-declarations",
-                    "-Wno-missing-designated-field-initializers",
-                ]
-                if name == "IOBlockStorageDevice":
-                    # This unmodified public source has its own warning policy.
-                    command += ["-Wno-error"]
+            command = object_command(tree, record, source, dest)
             run = subprocess.run(
                 command,
                 cwd=directory,

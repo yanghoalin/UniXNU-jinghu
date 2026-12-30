@@ -1,5 +1,6 @@
 """Build a native O80 I/O archive using the kernel's own Clang records."""
 
+import argparse
 from contextlib import contextmanager
 from hashlib import sha256
 import json
@@ -8,38 +9,63 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.driver_objects import compile_command
+from tools.driver_objects import BASE_SOURCE, BLOCK_SOURCE, UFS_SOURCE, object_command
 from tools.macho_symbols import read_symbols
-from tools.sources import ROOT, SOC
+from tools.sources import ROOT
 from tools.validation import require
 
 RECIPE = "device:tools/driver_archive.py"
-ARCHIVE = "jinghu-io/libJinghuIO.a"
 IO_SOURCES = (
-    (SOC / "drivers/XringUfs/XringUfs.cpp", ("_xring_ufs_ro_selftest",)),
+    (UFS_SOURCE, ("_xring_ufs_ro_selftest",)),
     (ROOT / "drivers/Goodix/jh_frame.c", ("_jh_decode", "_jh_changes", "_jh_pixel", "_jh_thp_length")),
     (ROOT / "drivers/Goodix/jh_spi.c", ("_jh_poll_coordinate", "_jh_read_into")),
     (ROOT / "drivers/Goodix/jh_info.c", ("_jh_info_read", "_jh_info_decode", "_jh_poll")),
     (ROOT / "drivers/Display/jh_stage.c", ("_jh_make_codes", "_jh_render_band", "_jh_stage_frame")),
 )
-ANCHORS = tuple(symbol for _, names in IO_SOURCES for symbol in names)
 LINK_ENV = "XNU_EXTRA_LD_ARCHIVES"
 
 
+class Archive(NamedTuple):
+    path: str
+    recipe: str
+    sources: tuple
+
+    @property
+    def anchors(self):
+        return tuple(symbol for _, names in self.sources for symbol in names)
+
+
+IO = Archive("jinghu-io/libJinghuIO.a", RECIPE, IO_SOURCES)
+# Include the unmodified parent first. This diagnostic link is never a boot payload.
+STORAGE = Archive(
+    "jinghu-storage/libJinghuStorage.a",
+    RECIPE + " --storage",
+    IO_SOURCES
+    + (
+        (BASE_SOURCE, ("__ZTV20IOBlockStorageDevice",)),
+        (
+            BLOCK_SOURCE,
+            ("__ZTV13XringUfsBlock", "_xring_ufs_block_allocate", "_xring_ufs_block_test_write_reject"),
+        ),
+    ),
+)
+
+
 @contextmanager
-def link_options(tree, enabled):
+def link_options(tree, profile):
     """Use the upstream extra link inputs for this process only."""
-    if not enabled:
+    if profile is None:
         yield
         return
-    archive = tree / "build" / ARCHIVE
+    archive = tree / "build" / profile.path
     require(LINK_ENV not in os.environ, "Conflicting extra archives")
     require(all(c.isalnum() or c in "._/-" for c in archive.as_posix()), "Use a simple build path")
-    flags = [f"-Wl,-force_load,{archive}", *(f"-Wl,-u,{name}" for name in ANCHORS)]
+    flags = [f"-Wl,-force_load,{archive.as_posix()}", *(f"-Wl,-u,{name}" for name in profile.anchors)]
     os.environ[LINK_ENV] = " ".join(flags)
     try:
         yield
@@ -51,7 +77,7 @@ def record(path):
     return json.loads(path.read_text(encoding="utf8").strip().removesuffix(","))
 
 
-def build(tree):
+def build(tree, profile):
     """Invoked inside UniXNU's kernel tree after the first compiler pass."""
     obj = tree / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
     io = obj / "iokit/DEVELOPMENT/IOPlatformExpert.cpo"
@@ -61,15 +87,15 @@ def build(tree):
     }
     reference = read_symbols(io.read_bytes(), 1)
     require(reference.deployment == (2, 27 << 16), "Unexpected O80 IOKit deployment")
-    archive = tree / "build" / ARCHIVE
+    archive = tree / "build" / profile.path
     archive.parent.mkdir(exist_ok=True, parents=True)
     members = {}
     with TemporaryDirectory(dir=archive.parent) as temp:
         folder = Path(temp)
-        for source, names in IO_SOURCES:
+        for source, names in profile.sources:
             rec = recipes[source.suffix]
             dest = folder / (source.stem + ".o")
-            command = compile_command(rec, source, dest, tree / ".cache/xnu-work/osfmk")
+            command = object_command(tree, rec, source, dest)
             subprocess.run(command, cwd=rec["directory"], check=True, timeout=180)
             raw = dest.read_bytes()
             parsed = read_symbols(raw, 1)
@@ -80,6 +106,7 @@ def build(tree):
             members[dest.name] = {
                 "object_bytes": len(raw),
                 "source_sha256": sha256(source.read_bytes()).hexdigest(),
+                "object_sha256": sha256(raw).hexdigest(),
             }
         staged = folder / archive.name
         files = [folder / name for name in members]
@@ -95,19 +122,30 @@ def build(tree):
     print("Built O80 I/O archive:", json.dumps(report))
 
 
-def verify_link(tree, data):
-    archive = tree / "build" / ARCHIVE
+def verify_link(tree, data, profile):
+    archive = tree / "build" / profile.path
     report = json.loads(archive.with_suffix(".json").read_text(encoding="utf8"))
     require(sha256(archive.read_bytes()).hexdigest() == report["archive_sha256"], "Archive changed")
-    for source, _ in IO_SOURCES:
+    require(list(report["members"]) == [p.stem + ".o" for p, _ in profile.sources], "Wrong link profile")
+    for source, _ in profile.sources:
         member = report["members"][source.stem + ".o"]
         require(sha256(source.read_bytes()).hexdigest() == member["source_sha256"], "Source changed")
     linked = read_symbols(data, 2)
-    missing = [s for s in ANCHORS if s.encode() not in linked.defined or s.encode() in linked.needed]
+    missing = [
+        s for s in profile.anchors if s.encode() not in linked.defined or s.encode() in linked.needed
+    ]
     require(not missing, f"Not defined by the kernel: {missing}")
-    return {**report, "defined_by_kernel": list(ANCHORS), "registration_added": False, "executed": False}
+    return {
+        **report,
+        "defined_by_kernel": list(profile.anchors),
+        "storage_classes_linked": profile == STORAGE,
+        "class_registration_tested": False,
+        "executed": False,
+    }
 
 
 if __name__ == "__main__":
     require(Path(os.environ["UNIXNU_DEVICE"]).resolve() == ROOT, "Unexpected board directory")
-    build(Path.cwd())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--storage", action="store_true")
+    build(Path.cwd(), STORAGE if parser.parse_args().storage else IO)

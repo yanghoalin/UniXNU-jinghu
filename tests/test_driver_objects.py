@@ -6,11 +6,29 @@ import unittest
 from unittest.mock import patch
 
 from tools.driver_objects import compile_command, storage_pair
-from tools.driver_archive import ANCHORS, LINK_ENV, link_options
+from tools.driver_archive import IO, STORAGE, LINK_ENV, link_options
 from tools.macho_symbols import Symbols, compare, read_symbols
 
 
 class StoragePairTests(unittest.TestCase):
+    def test_archive_is_opt_in(self):
+        self.assertEqual(STORAGE.sources[: len(IO.sources)], IO.sources)
+        self.assertEqual(
+            [src.stem for src, _ in STORAGE.sources[-2:]], ["IOBlockStorageDevice", "XringUfsBlock"]
+        )
+        self.assertNotEqual(STORAGE.path, IO.path)
+        self.assertEqual(len(set(STORAGE.anchors)), 17)
+        with patch("tools.driver_archive.os.environ", {}) as env:
+            with link_options(Path("tree"), None):
+                self.assertNotIn(LINK_ENV, env)
+            with link_options(Path("tree"), STORAGE):
+                self.assertIn(STORAGE.path, env[LINK_ENV])
+                self.assertIn("_xring_ufs_block_allocate", env[LINK_ENV])
+            with link_options(Path("tree"), IO):
+                self.assertNotIn(STORAGE.path, env[LINK_ENV])
+                self.assertNotIn("_xring_ufs_block_allocate", env[LINK_ENV])
+            self.assertNotIn(LINK_ENV, env)
+
     def test_base_and_child_are_both_consumers(self):
         def names(exports, imports):
             return Symbols(None, frozenset(exports.split()), frozenset(imports.split()), frozenset())
@@ -48,16 +66,16 @@ class DriverObjects(unittest.TestCase):
     def test_archive_scope(self):
         with patch("tools.driver_archive.os") as os:
             os.environ = {}
-            with self.assertRaises(RuntimeError), link_options(Path("build/tree"), True):
+            with self.assertRaises(RuntimeError), link_options(Path("build/tree"), IO):
                 flags = os.environ[LINK_ENV].split()
-                self.assertEqual(flags[1:], [f"-Wl,-u,{s}" for s in ANCHORS])
-                self.assertEqual(len(set(ANCHORS)), 13)
+                self.assertEqual(flags[1:], [f"-Wl,-u,{s}" for s in IO.anchors])
+                self.assertEqual(len(set(IO.anchors)), 13)
                 raise RuntimeError("build failed")
             self.assertNotIn(LINK_ENV, os.environ)
-            with self.assertRaises(ValueError), link_options(Path("bad path"), True):
+            with self.assertRaises(ValueError), link_options(Path("bad path"), IO):
                 self.fail("unsafe path")
             os.environ[LINK_ENV] = "existing"
-            with self.assertRaises(ValueError), link_options(Path("tree"), True):
+            with self.assertRaises(ValueError), link_options(Path("tree"), IO):
                 self.fail("conflicting link options")
             self.assertEqual(os.environ[LINK_ENV], "existing")
 

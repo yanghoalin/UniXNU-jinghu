@@ -101,7 +101,7 @@ def executable_info(data):
     }
 
 
-def prepare(jobs, link_io=False):
+def prepare(jobs, profile=None):
     # Check each pinned input before importing or executing its Python modules.
     checked = sources.check("kernel")
     from .integration import context_factory
@@ -148,13 +148,14 @@ def prepare(jobs, link_io=False):
     staged = ctx.work / "staged/ArmCpu"
     cpu_digest = stage_cpu.stage(ctx.board, cpu.path, staged)
     cpu.path = staged
-    if link_io:
-        from .driver_archive import RECIPE
-
-        ctx.board["kernel"]["archives"].append(RECIPE)
-        require(kernel.archive_plan(ctx)[-1] == ("script", RECIPE), "I/O archive missing from plan")
+    if profile:
+        ctx.board["kernel"]["archives"].append(profile.recipe)
+        require(
+            kernel.archive_plan(ctx)[-1] == ("script", profile.recipe), "I/O archive missing from plan"
+        )
     plan = {
-        "io_archive_requested": link_io,
+        "io_archive_requested": bool(profile),
+        "board_archive": profile.path if profile else None,
         "profile": ctx.board["board"]["os_profile"],
         "source": checked["revisions"]["xnu"],
         "version": version["UNIXNU_XNU_VERSION"],
@@ -194,10 +195,10 @@ def verify_reader(native):
     subprocess.run([sys.executable, "-I", "-B", str(script), str(native)], check=True, timeout=120)
 
 
-def link(ctx, modules, link_io=False):
+def link(ctx, modules, profile=None):
     from .upstream import cli, kernel
     from .linked_layout import replay
-    from .driver_archive import ARCHIVE, link_options, verify_link
+    from .driver_archive import link_options, verify_link
 
     require(
         platform.system() in {"Darwin", "Linux"}, "Linking needs Xcode or the UniXNU Linux toolchain"
@@ -205,13 +206,13 @@ def link(ctx, modules, link_io=False):
     # Use only the native build functions. Image and release commands stay locked on this example board.
     cli.tree.assemble(ctx, modules)
     kernel.preflight(ctx)
-    with cli.toolchain.environment(ctx), link_options(ctx.tree, link_io):
+    with cli.toolchain.environment(ctx), link_options(ctx.tree, profile):
         kernel.build(ctx, modules)
     native = ctx.tree / ctx.board["kernel"]["prelink"]["kernel"]
     data = native.read_bytes()
     result = executable_info(data)
     sizes = {}
-    for name in (*ARCHIVES, ARCHIVE) if link_io else ARCHIVES:
+    for name in (*ARCHIVES, profile.path) if profile else ARCHIVES:
         archive = ctx.tree / "build" / name
         with archive.open("rb") as handle:
             require(handle.read(8) == b"!<arch>\n", f"Archive format: {name}")
@@ -222,7 +223,7 @@ def link(ctx, modules, link_io=False):
     target = target_flag(record.read_text(encoding="utf8"))
     print("Verified IOKit target:", target, flush=True)
     layout, copied = replay(ctx, result, data, OUT)
-    io = verify_link(ctx.tree, data) if link_io else None
+    io = verify_link(ctx.tree, data, profile) if profile else None
     return {
         "linked_io": io,
         "kernel": result,
@@ -235,13 +236,29 @@ def link(ctx, modules, link_io=False):
 
 
 def main():
+    from .driver_archive import IO, STORAGE
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--link", action="store_true", help="Run the native XNU build")
-    parser.add_argument(
-        "--link-io", action="store_true", help="Include the read-only UFS and Goodix code"
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument(
+        "--link-io",
+        dest="profile",
+        action="store_const",
+        const=IO,
+        help="Include UFS, Goodix and frame staging",
+    )
+    profiles.add_argument(
+        "--link-storage",
+        dest="profile",
+        action="store_const",
+        const=STORAGE,
+        help="Diagnostic I/O link including both block storage classes. Never boot it",
     )
     parser.add_argument(
-        "--driver-objects", action="store_true", help="Also compile isolated I/O objects and compare imports"
+        "--driver-objects",
+        action="store_true",
+        help="Also compile isolated I/O objects and compare imports",
     )
     parser.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1))
     args = parser.parse_args()
@@ -264,9 +281,9 @@ def main():
     io_report = OUT / "driver-objects.json"
     if args.driver_objects:
         io_report.write_text('{"compiled": false}\n', encoding="utf8")
-    ctx, modules, plan = prepare(args.jobs, args.link_io)
+    ctx, modules, plan = prepare(args.jobs, args.profile)
     print("Native kernel plan:", json.dumps(plan, sort_keys=True), flush=True)
-    extra = link(ctx, modules, args.link_io) if args.link else {}
+    extra = link(ctx, modules, args.profile) if args.link else {}
     result = {**base, **plan, **extra, "status": "passed", "xnu_linked": args.link}
     encoded = json.dumps(result, indent=2, sort_keys=True)
     temp = report.with_suffix(".tmp")
@@ -285,6 +302,13 @@ def main():
         io_report.write_text(json.dumps(inspection, indent=2) + "\n", encoding="utf8")
         print("Independent I/O objects:", json.dumps(inspection), flush=True)
         require(inspection["compiled"], "Driver object build failed")
+        if args.profile == STORAGE:
+            for name in ("IOBlockStorageDevice", "XringUfsBlock"):
+                sample = inspection["objects"][name]
+                require(
+                    sample["entry_name_in_kernel"] and not sample["missing_count"],
+                    f"Storage linkage mismatch: {name}",
+                )
 
 
 if __name__ == "__main__":
