@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Compare all destination bytes, row tails and guards using ordinary host RAM.
 #include "jh_stage.h"
+#include "jh_coverage.h"
 #ifdef JH_COMPARE_STAGE6B
 #include "ViolinHalfFb.h"
 #else
@@ -53,6 +54,49 @@ static int run(void *ctx, jh_job *job) {
     return !s.cancel;
 }
 
+static void clipped(const jh_render &r, const Buffer &screen, const Buffer &expected, Buffer &stage) {
+    jh_coverage plan{};
+    const unsigned w = r.width, h = r.height;
+    const uint16_t mid = uint16_t(h / 2);
+    // Overlap across worker boundaries. A per-pixel reference uses no sorting.
+    plan.windows[0] = {0, 8, 0, uint16_t(h)};
+    plan.windows[1] = {3, 13, uint16_t(mid - 2), uint16_t(mid + 2)};
+    plan.windows[2] = {3, 13, uint16_t(mid - 2), uint16_t(mid + 2)};
+    plan.windows[3] = {uint16_t(w - 1), uint16_t(w), 0, uint16_t(h)};
+    plan.count = 4;
+    Buffer wanted(stage.size(), guard);
+    for (unsigned y = 0; y < h; ++y) {
+        const auto from = expected.data() + 3 + y * r.destination.pitch;
+        auto to = wanted.data() + 2 + y * r.staging.pitch;
+        const unsigned count = y + 2 >= mid && y < unsigned(mid) + 2 ? 13 : 8;
+        std::copy_n(from, count * 4, to);
+        std::copy_n(from + (w-1)*4, 4, to + (w-1)*4);
+    }
+    for (int workers : {2, 4}) {
+        Scenario s{screen};
+        s.workers = workers;
+        jh_pass pass{&r, &plan, 0};
+        for (int omit = 0; omit < 4; ++omit) {
+            s.omit = omit;
+            assert(!jh_prepare_pass(&pass, run, &s) && pass.converted == 0);
+        }
+        s.omit = -1;
+        std::fill(stage.begin(), stage.end(), guard);
+        assert(jh_prepare_pass(&pass, run, &s) && pass.converted == 9 * h + 20);
+        assert(stage == wanted);
+    }
+    Scenario reject{screen};
+    jh_pass pass{&r, &plan, 0};
+    plan.count = JH_MAX_WINDOWS + 1;
+    assert(!jh_prepare_pass(&pass, run, &reject));
+    plan.count = 4;
+    std::swap(plan.windows[0], plan.windows[1]);
+    assert(!jh_prepare_pass(&pass, run, &reject));
+    std::swap(plan.windows[0], plan.windows[1]);
+    plan.windows[3].right = uint16_t(w + 1);
+    assert(!jh_prepare_pass(&pass, run, &reject) && !reject.calls);
+}
+
 static void check(unsigned w, unsigned h, size_t stride) {
     size_t sp = w * 8 + 16, scratch = w * 4 + 12, row = w * 4;
     Buffer source(sp * h + 8, 0xbe), stage(scratch * h + 8, guard), screen(stride * h + 8, guard);
@@ -76,6 +120,7 @@ static void check(unsigned w, unsigned h, size_t stride) {
     jh_render r{w, h, source.data() + 1, sp, sp * (h - 1) + w * 8, codes,
                 {stage.data() + 2, scratch, scratch * (h - 1) + row},
                 {screen.data() + 3, stride, stride * (h - 1) + row}};
+    clipped(r, screen, expected, stage);
     const auto invalid = [&](jh_render copy) {
         Scenario s{screen};
         assert(!jh_stage_frame(&copy, run, &s) && s.calls == 0);

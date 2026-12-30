@@ -23,6 +23,7 @@ def display(out, board, flags):
         [gd, blit],
     )
     require(message.count("PASS O80Blit") == 2, "Expected both O80 orientations")
+    require(message.count("converted=2401 pixels") == 2, "Unexpected staging coverage")
     return message.splitlines()
 
 
