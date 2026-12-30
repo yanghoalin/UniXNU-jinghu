@@ -15,7 +15,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import peer_inputs as peer
-from tools.driver_objects import BASE_SOURCE, BLOCK_SOURCE, UFS_SOURCE, object_command
+from tools.driver_objects import BASE_SOURCE, BIND_SOURCE, BLOCK_SOURCE, UFS_SOURCE, object_command
 from tools.macho_symbols import read_symbols
 from tools.sources import REPOS, ROOT
 from tools.validation import require
@@ -70,7 +70,12 @@ DAMAGE = ROOT / "drivers/Display/jh_damage.c"
 INTEROP = Archive(
     "jinghu-interop/libJinghuInterop.a",
     RECIPE + " --interop",
-    STORAGE.sources + ((BLIT, ("_o80_copy_frame",)), (DAMAGE, ("_jh_present_changes",))),
+    STORAGE.sources
+    + (
+        (BLIT, ("_o80_copy_frame",)),
+        (DAMAGE, ("_jh_present_changes",)),
+        (BIND_SOURCE, ("_jh_ufs_bind",)),
+    ),
 )
 
 

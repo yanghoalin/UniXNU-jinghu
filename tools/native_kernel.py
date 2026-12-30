@@ -333,7 +333,10 @@ def main():
         print("Independent I/O objects:", json.dumps(inspection), flush=True)
         require(inspection["compiled"], "Driver object build failed")
         if args.profile and args.profile.storage:
-            for name in ("IOBlockStorageDevice", "XringUfsBlock"):
+            names = ["IOBlockStorageDevice", "XringUfsBlock"]
+            if args.profile == INTEROP:
+                names.append("jh_binding")
+            for name in names:
                 sample = inspection["objects"][name]
                 require(
                     sample["entry_name_in_kernel"] and not sample["missing_count"],

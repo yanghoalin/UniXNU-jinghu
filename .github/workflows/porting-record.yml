@@ -49,7 +49,7 @@ jobs:
       - name: Replay O80 frames with the pinned color table
         run: |
           uname -m
-          git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer drivers/DarwinBoot
+          git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer drivers/DarwinBoot drivers/ArmDTPlatform
           cd device
           python3 -m tools.frame_stage
       - name: Replay Mu event delivery, display shutdown and DarwinBoot retries

@@ -14,7 +14,7 @@
 ## 可以独立认领的任务
 
 - **显示**　核查 [NativeLegacyDisplay 的接口依赖](docs/kernel-results.md)。目前缺少经验证的 `OriginalLegacyFramebufferABI.h`，还需测试显示提交完成和取消两条路径。空回调不能证明提交完成。
-- **存储**　[只读父子类](docs/kernel-results.md)已联合链接。默认设备树不发布存储节点，加入节点的临时对照通过了[地址查找](docs/storage.md)。下一步核对类注册、服务挂接与失败清理。固件中的 FAT 驱动和 XNU 根卷路径要分别验证。
+- **存储**　[只读父子类](docs/kernel-results.md)已联合链接。默认设备树不发布存储节点。临时对照完成了[地址查找和服务挂接回放](docs/storage.md)。下一步核查控制器交接、退出清理和真实类注册。固件中的 FAT 驱动和 XNU 根卷路径要分别验证。
 
 - **内存**　用[17 组可独立导出的设备树](docs/peers.md)复核 12 GB 与 16 GB，优先核对第 33 个保留区、第 9 段和头部保留项。在[交接回放](tools/ram_publish.py)中区分有效缓存、解析拒绝与默认值。
 - **启动交接**　在 [固件测试](tools/handoff.py)中区分配置表可见、交接记录存在、卷被发布与配置读取成功。每次只改变一个输入。

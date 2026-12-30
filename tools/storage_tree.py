@@ -56,6 +56,12 @@ def prepare(folder):
     for name, raw in values.items():
         lines.append("const Bytes " + name + " = {" + ",".join(map(str, raw)) + "};")
     (folder / "provider_data.inc").write_text("\n".join(lines) + "\n", encoding="ascii")
+    # The set above is closed and validated before any names enter a compiler.
+    children = []
+    for label, nodes in (("offline", offline), ("probe", probe)):
+        names = [json.dumps(path.split("/")[-1]) for path in nodes if path.startswith(BUS + "/")]
+        children.append(f"const char *const {label}_children[] = {{" + ",".join(names) + "};")
+    (folder / "platform_data.inc").write_text("\n".join(children) + "\n", encoding="ascii")
     return {
         "offline_has_ufs": False,
         "gic_unchanged": True,

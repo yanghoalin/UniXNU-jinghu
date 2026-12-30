@@ -1,24 +1,26 @@
 """Compile independent O1 I/O objects with the kernel's own IOKit recipe."""
 
-from hashlib import sha256
 import json
-from pathlib import Path
 import subprocess
+from hashlib import sha256
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .macho_symbols import compare, read_symbols
-from .sources import CORE, REPOS, SOC
+from .sources import CORE, REPOS, ROOT, SOC
 from .validation import require
 
 UFS_SOURCE = SOC / "drivers/XringUfs/XringUfs.cpp"
 BLOCK_SOURCE = SOC / "drivers/XringUfs/XringUfsBlock.cpp"
 BASE_SOURCE = REPOS / "IOStorageFamily/IOBlockStorageDevice.cpp"
+BIND_SOURCE = ROOT / "drivers/Storage/jh_binding.cpp"
 
 SAMPLES = (
     (UFS_SOURCE, b"_xring_ufs_ro_selftest"),
     (CORE / "drivers/GopFramebuffer/NativeGOPPresenter.cpp", b"_native_gop_handoff_call"),
     (BLOCK_SOURCE, b"_xring_ufs_block_allocate"),
     (BASE_SOURCE, b"__ZTV20IOBlockStorageDevice"),
+    (BIND_SOURCE, b"_jh_ufs_bind"),
 )
 
 
@@ -79,7 +81,7 @@ def compile_command(record, source, destination, osfmk):
 def object_command(tree, record, source, dest):
     """The comparison and the archive must see the same definitions and ABI."""
     command = compile_command(record, source, dest, tree / ".cache/xnu-work/osfmk")
-    if source in (BLOCK_SOURCE, BASE_SOURCE):
+    if source in (BLOCK_SOURCE, BASE_SOURCE, BIND_SOURCE):
         headers = tree / "build/storage-abi/include"
         require((headers / "IOKit/storage/IOBlockStorageDevice.h").is_file(), "Storage headers")
         command += [
@@ -88,6 +90,8 @@ def object_command(tree, record, source, dest):
             "-Wno-deprecated-declarations",
             "-Wno-missing-designated-field-initializers",
         ]
+        if source == BIND_SOURCE:
+            command += ["-I", str(BLOCK_SOURCE.parent)]
         if source == BASE_SOURCE:
             # This unmodified public source has its own warning policy.
             command += ["-Wno-error"]
@@ -116,6 +120,7 @@ def audit(tree, native, record_path, out):
             command = object_command(tree, record, source, dest)
             run = subprocess.run(
                 command,
+                check=False,
                 cwd=directory,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,

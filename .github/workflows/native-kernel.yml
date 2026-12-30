@@ -19,6 +19,7 @@ on:
       - 'tools/peer_inputs.py'
       - 'drivers/Goodix/**'
       - 'drivers/Display/**'
+      - 'drivers/Storage/**'
       - 'tools/macho_symbols.py'
       - 'tests/test_driver_objects.py'
       - 'tools/loader.py'

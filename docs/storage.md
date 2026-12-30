@@ -30,7 +30,21 @@
 
 四段存储区间逐项与 [O80 公开参数](../fixtures/o80.json)对照。临时副本不能用于引导，不更改仓库中的设备树。没有调用 `start`、映射地址或执行输入输出。
 
-7S Pro 的[存储探测代码](https://github.com/liang1228/UniXNU-violin/blob/a098e1f93b9424e20e7449a4d91c9d0248af3c5b/drivers/ViolinStorage/ViolinStorageProbe.cpp#L332-L390)另外做了对象分配、初始化、挂接和启动。Ultra 尚无经过验证的同等调用路径。下一步需要确认服务提供者、失败清理、控制器交接状态和只读介质发布。不能仅靠改变节点状态推断根卷可挂载。
+## 谁把控制器交给块设备
+
+[ArmDTPlatform](https://github.com/UniXNU/ArmDTPlatform/blob/8491e9868afb0571385a875a9c1a4cb3f0dadd18/ArmDTPlatform.cpp#L178-L215) 遍历总线下的子节点，创建平台设备，再挂到平台专家上并发布。设备树父节点仍是 `arm-io`。[上游平台专家](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/iokit/Kernel/IOPlatformExpert.cpp#L1643-L1656)从节点构造 `IOPlatformDevice`。发布平台设备和启动只读块设备是两步。
+
+7S Pro 的[存储探测代码](https://github.com/liang1228/UniXNU-violin/blob/a098e1f93b9424e20e7449a4d91c9d0248af3c5b/drivers/ViolinStorage/ViolinStorageProbe.cpp#L332-L390)会在特定配置下处理类注册并尝试挂接。[Ultra 的入口](../drivers/Storage/jh_binding.cpp)只接受已经发布的指定平台设备和已经注册的内建类，不加载扩展，不手动再调用构造函数。调用方要保证串行、类常驻，成功后保留一个对象引用。入口只供隔离链接，没有接入启动流程。即使介质只读，真实启动仍会改变控制器状态，不能在未确认交接的情况下调用。
+
+| [主机回放](../tests/ufs_binding.cpp)中注入的条件 | [挂接逻辑](../drivers/Storage/jh_binding.h)必须如何处理 |
+|---|---|
+| 节点缺失、类型不符、未挂到服务树、已失效或被占用 | 不分配块设备，不改用其他总线 |
+| 父类或子类未注册、类关系不符 | 在分配前停止 |
+| 分配失败、实例类型不符、初始化失败、不能确认写保护 | 不挂接，释放已获得的引用 |
+| 挂接失败、启动失败 | 仅在已挂接后启动失败时解除挂接，最后释放引用 |
+| 启动成功或重复尝试 | 只保留一个分配引用，避免重复启动和重复发布 |
+
+`python -m tools.storage` 在临时目录中提取固定版本的 `createDeviceNubs`。21 组回放覆盖默认树和临时树、类关系、引用计数和失败清理，另查重复调用与空输出槽。平台发布循环和挂接策略使用原函数，注册表、服务对象和启动结果由主机模拟。仍缺真实类注册、控制器交接和介质挂载证据。
 
 ## 怎样看块请求结果
 

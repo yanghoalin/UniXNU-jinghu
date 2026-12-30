@@ -6,10 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .host import build_run
-from .sources import ROOT, SOC
+from .sources import CORE, ROOT, SOC
 from .validation import require
 
 BLOCK_SHA = "ef13fa0e52567104aeb1e10f54b90814005620874c4aa9b720b81999054b98bd"
+PLATFORM_SHA = "9a87dab14cc7a028bc5f692ceb1368b2ebe584de902f383f16b201f76cec66ac"
 
 
 def region(src, begin, end):
@@ -19,6 +20,14 @@ def region(src, begin, end):
 
 
 def extract(folder):
+    platform = (CORE / "drivers/ArmDTPlatform/ArmDTPlatform.cpp").read_bytes().replace(b"\r\n", b"\n")
+    require(sha256(platform).hexdigest() == PLATFORM_SHA, "Unreviewed ArmDTPlatform version")
+    nubs = region(
+        platform.decode("utf8"),
+        "bool ArmDTPlatform::createDeviceNubs (",
+        "static void platformStageReset (",
+    )
+    (folder / "armdt_nubs.inc").write_text(nubs, encoding="utf8")
     raw = (SOC / "drivers/XringUfs/XringUfsBlock.cpp").read_bytes().replace(b"\r\n", b"\n")
     require(sha256(raw).hexdigest() == BLOCK_SHA, "Unreviewed XringUfsBlock.cpp version")
     src = raw.decode("utf8")
@@ -49,6 +58,14 @@ def run(out):
         provider = prepare(folder)
         lookup = build_run(folder, "ufs-provider", compiler, [ROOT / "tests/ufs_provider.cpp"], [folder])
         require(lookup.startswith("PASS UFS lookup:"), "Provider lookup replay failed")
+        bind = build_run(
+            folder,
+            "ufs-binding",
+            compiler,
+            [ROOT / "tests/ufs_binding.cpp"],
+            [folder, ROOT / "drivers/Storage"],
+        )
+        require(bind.startswith("PASS UFS binding:"), "Block binding replay failed")
         result = build_run(
             folder,
             "ufs-block",
@@ -58,7 +75,8 @@ def run(out):
         )
     require(result.startswith("PASS UFS policy, range, chunks and completion"), "Block replay failed")
     return {
-        "host": result + "\n" + lookup,
+        "host": f"{result}\n{lookup}\n{bind}",
+        "platform_sha256": PLATFORM_SHA,
         "provider": provider,
         "source_sha256": BLOCK_SHA,
         "real_io": False,
