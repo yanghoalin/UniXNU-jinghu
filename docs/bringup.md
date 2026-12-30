@@ -46,7 +46,14 @@ python3 -m tools.native_kernel
 python3 -m tools.native_kernel --link -j 3
 # 包含板级归档，并独立比对 I/O 对象所需的外部符号
 python3 -m tools.native_kernel --link --link-io --driver-objects -j 3
+# 单独的块设备类联合链接实验
+python3 -m tools.native_kernel --link --link-storage --driver-objects -j 3
+# 增加 WHR 的固定版 O80Blit 源码和局部刷新适配器
+python3 -m tools.peer_inputs --ultra-only
+python3 -m tools.native_kernel --link --link-interop --driver-objects -j 3
 ```
+
+以上链接命令按需要选择一条。三个附加配置使用不同的归档文件，后两种包含未经改写的存储父类和子类。它们仅用于链接诊断，不能用来启动设备。交叉测试及依赖许可见[跨项目对照](peers.md)。
 
 [内核构建流程](../.github/workflows/native-kernel.yml)记录工具链和源码准备。`build/kernel-plan.json` 仅检查计划，`build/kernel-link.json` 单独记录链接和解析结果。`check.py --full` 的 `build/results.json` 始终只反映该次主机测试。各次运行的编译产物留在本次构建目录，托管执行器结束即清理，仓库未上传产物。
 

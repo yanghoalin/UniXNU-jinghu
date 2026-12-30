@@ -1,12 +1,12 @@
 """IOKit recipe substitution and bounded Mach-O name checks on synthetic objects."""
 
-from pathlib import Path
 import struct
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from tools.driver_archive import INTEROP, IO, LINK_ENV, STORAGE, link_options
 from tools.driver_objects import compile_command, storage_pair
-from tools.driver_archive import IO, STORAGE, LINK_ENV, link_options
 from tools.macho_symbols import Symbols, compare, read_symbols
 
 
@@ -17,7 +17,13 @@ class StoragePairTests(unittest.TestCase):
             [src.stem for src, _ in STORAGE.sources[-2:]], ["IOBlockStorageDevice", "XringUfsBlock"]
         )
         self.assertNotEqual(STORAGE.path, IO.path)
-        self.assertEqual(len(set(STORAGE.anchors)), 17)
+        self.assertEqual(len(set(STORAGE.anchors)), 20)
+        self.assertEqual(len(set(INTEROP.anchors)), 22)
+        self.assertEqual(INTEROP.sources[: len(STORAGE.sources)], STORAGE.sources)
+        self.assertNotIn("_o80_copy_frame", STORAGE.anchors)
+        self.assertIn("_jh_thp_feed", IO.anchors)
+        self.assertTrue(INTEROP.storage and STORAGE.storage)
+        self.assertFalse(IO.storage)
         with patch("tools.driver_archive.os.environ", {}) as env:
             with link_options(Path("tree"), None):
                 self.assertNotIn(LINK_ENV, env)
@@ -64,20 +70,19 @@ def fixture(kind=1):
 
 class DriverObjects(unittest.TestCase):
     def test_archive_scope(self):
-        with patch("tools.driver_archive.os") as os:
-            os.environ = {}
+        with patch("tools.driver_archive.os.environ", {}) as env:
             with self.assertRaises(RuntimeError), link_options(Path("build/tree"), IO):
-                flags = os.environ[LINK_ENV].split()
+                flags = env[LINK_ENV].split()
                 self.assertEqual(flags[1:], [f"-Wl,-u,{s}" for s in IO.anchors])
-                self.assertEqual(len(set(IO.anchors)), 13)
+                self.assertEqual(len(set(IO.anchors)), 16)
                 raise RuntimeError("build failed")
-            self.assertNotIn(LINK_ENV, os.environ)
+            self.assertNotIn(LINK_ENV, env)
             with self.assertRaises(ValueError), link_options(Path("bad path"), IO):
                 self.fail("unsafe path")
-            os.environ[LINK_ENV] = "existing"
+            env[LINK_ENV] = "existing"
             with self.assertRaises(ValueError), link_options(Path("tree"), IO):
                 self.fail("conflicting link options")
-            self.assertEqual(os.environ[LINK_ENV], "existing")
+            self.assertEqual(env[LINK_ENV], "existing")
 
     def test_c_recipe(self):
         ref = "kern/startup.c"

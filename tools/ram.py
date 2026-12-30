@@ -32,9 +32,10 @@ def compile_adapter(out):
     return exe
 
 
-def model(bank_gib, reserved, header=""):
-    # The two other banks contribute 3 GiB and 1 GiB, respectively.
+def model(bank_gib, reserved, header="", *, high_gib=1):
+    # Keep the low 3 GiB fixed. Test the high bank separately from the main bank.
     size = bank_gib * GIB
+    high = high_gib * GIB
     return f"""/dts-v1/;
 {header}
 / {{
@@ -43,7 +44,7 @@ def model(bank_gib, reserved, header=""):
     #size-cells = <2>;
     memory@0 {{
         device_type = "memory";
-        reg = <0 0 0 0xc0000000>, <1 0 {size >> 32} {size & 0xffffffff}>, <8 0 0 0x40000000>;
+        reg = <0 0 0 0xc0000000>, <1 0 {size >> 32} {size & 0xffffffff}>, <8 0 {high >> 32} {high & 0xffffffff}>;
     }};
     reserved-memory {{
         #address-cells = <2>;

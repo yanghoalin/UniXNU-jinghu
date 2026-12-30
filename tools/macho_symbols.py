@@ -1,7 +1,7 @@
 """Inspect names in an arm64e Mach-O symbol table without loading or executing code."""
 
+from struct import iter_unpack, unpack_from
 from typing import NamedTuple
-from struct import unpack_from, iter_unpack
 
 from .validation import require
 
@@ -13,7 +13,7 @@ class Symbols(NamedTuple):
     weak: frozenset[bytes]
 
 
-def read_symbols(data, kind):
+def symbol_table(data, kind):
     require(len(data) >= 32, "Short Mach-O header")
     magic, cpu, subtype, actual, count, size = unpack_from("<6I", data)
     require(
@@ -42,6 +42,29 @@ def read_symbols(data, kind):
         end <= offset < offset + count * 16 <= strings < strings + size <= len(data),
         "Invalid symbol table bounds",
     )
+    return deployment, table
+
+
+def section_addresses(data, names):
+    """Keep local N_SECT locations as well as external ones for initializer inspection."""
+    _, (offset, count, strings, size) = symbol_table(data, 2)
+    wanted = {name.encode("ascii") + b"\0": name for name in names}
+    found = {}
+    for idx, tag, section, _, value in iter_unpack(
+        "<IBBHQ", memoryview(data)[offset : offset + count * 16]
+    ):
+        if tag & 0xE0 or tag & 0x0E != 0x0E or not section or not idx:
+            continue
+        require(idx < size, "Bad section symbol index")
+        for raw, name in wanted.items():
+            if data.startswith(raw, strings + idx, strings + size):
+                require(name not in found, "Duplicate initializer definition")
+                found[name] = value
+    return found
+
+
+def read_symbols(data, kind):
+    deployment, (offset, count, strings, size) = symbol_table(data, kind)
     defined, needed, weak = set(), set(), set()
     entries = memoryview(data)[offset : offset + count * 16]
     for idx, tag, _, desc, value in iter_unpack("<IBBHQ", entries):

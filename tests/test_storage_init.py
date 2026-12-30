@@ -1,0 +1,52 @@
+"""Static constructor evidence needs one match per symbol in a single bounded section."""
+
+import struct
+import unittest
+
+from tools.macho_symbols import section_addresses
+from tools.storage_init import CHILD, PARENT, compare_order, initializer_tables
+
+
+class Initializers(unittest.TestCase):
+    def test_unambiguous_order(self):
+        symbols = {PARENT: 90, CHILD: 22}
+        for values, expected in [
+            ((0, 90, 22), True),
+            ((22, 90, 0), False),
+            ((90, 90, 22), None),
+            ((22, 0, 0), None),
+            ((0, 0, 0), None),
+        ]:
+            data = struct.pack("<3Q", *values)
+            result = compare_order(data, [{"offset": 0, "slots": 3}], symbols)
+            self.assertIs(result["same_table_parent_first"], expected)
+            self.assertFalse(result["runtime_order_observed"])
+        two = [{"offset": 0, "slots": 1}, {"offset": 8, "slots": 1}]
+        self.assertIsNone(
+            compare_order(struct.pack("<QQ", 90, 22), two, symbols)["same_table_parent_first"]
+        )
+
+    def test_section_extent(self):
+        blob = bytearray(168)
+        name = b"__DATA_CONST"
+        struct.pack_into("<16s4Q", blob, 8, name, 4096, len(blob), 0, len(blob))
+        struct.pack_into("<16s16sQQI", blob, 72, b"__mod_init_func", name, 4096 + 152, 16, 152)
+        self.assertEqual(next(initializer_tables(blob, 0, 1))["slots"], 2)
+        for offset, fmt, value in [
+            (88, "16s", b"__DATA"),
+            (104, "Q", 4096),
+            (112, "Q", 17),
+            (120, "I", 160),
+        ]:
+            bad = bytearray(blob)
+            struct.pack_into("<" + fmt, bad, offset, value)
+            with self.assertRaises(ValueError):
+                list(initializer_tables(bad, 0, 1))
+
+    def test_exact_local_name(self):
+        strings = b"\0" + PARENT.encode() + b"\0"
+        hdr = struct.pack("<8I", 0xFEEDFACF, 0x100000C, 2, 2, 1, 24, 0, 0)
+        table = struct.pack("<6I", 2, 24, 56, 1, 72, len(strings))
+        raw = hdr + table + struct.pack("<IBBHQ", 1, 0x0E, 1, 0, 123) + strings
+        self.assertEqual(section_addresses(raw, [PARENT, CHILD]), {PARENT: 123})
+        self.assertEqual(section_addresses(raw, [PARENT[:-4]]), {})

@@ -1,22 +1,23 @@
 """Build a native O80 I/O archive using the kernel's own Clang records."""
 
 import argparse
-from contextlib import contextmanager
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools import peer_inputs as peer
 from tools.driver_objects import BASE_SOURCE, BLOCK_SOURCE, UFS_SOURCE, object_command
 from tools.macho_symbols import read_symbols
-from tools.sources import ROOT
+from tools.sources import REPOS, ROOT
 from tools.validation import require
 
 RECIPE = "device:tools/driver_archive.py"
@@ -25,7 +26,11 @@ IO_SOURCES = (
     (ROOT / "drivers/Goodix/jh_frame.c", ("_jh_decode", "_jh_changes", "_jh_pixel", "_jh_thp_length")),
     (ROOT / "drivers/Goodix/jh_spi.c", ("_jh_poll_coordinate", "_jh_read_into")),
     (ROOT / "drivers/Goodix/jh_info.c", ("_jh_info_read", "_jh_info_decode", "_jh_poll")),
-    (ROOT / "drivers/Display/jh_stage.c", ("_jh_make_codes", "_jh_render_band", "_jh_stage_frame")),
+    (ROOT / "drivers/Goodix/jh_thp.c", ("_jh_thp_reset", "_jh_thp_feed")),
+    (
+        ROOT / "drivers/Display/jh_stage.c",
+        ("_jh_make_codes", "_jh_render_band", "_jh_prepare_frame", "_jh_stage_frame"),
+    ),
 )
 LINK_ENV = "XNU_EXTRA_LD_ARCHIVES"
 
@@ -38,6 +43,10 @@ class Archive(NamedTuple):
     @property
     def anchors(self):
         return tuple(symbol for _, names in self.sources for symbol in names)
+
+    @property
+    def storage(self):
+        return any(src == BLOCK_SOURCE for src, _ in self.sources)
 
 
 IO = Archive("jinghu-io/libJinghuIO.a", RECIPE, IO_SOURCES)
@@ -54,6 +63,19 @@ STORAGE = Archive(
         ),
     ),
 )
+
+
+BLIT = REPOS / peer.ULTRA / peer.O80 / "O80Blit.c"
+DAMAGE = ROOT / "drivers/Display/jh_damage.c"
+INTEROP = Archive(
+    "jinghu-interop/libJinghuInterop.a",
+    RECIPE + " --interop",
+    STORAGE.sources + ((BLIT, ("_o80_copy_frame",)), (DAMAGE, ("_jh_present_changes",))),
+)
+
+
+def peer_revision(profile):
+    return peer.PINS[peer.ULTRA]["commit"] if profile == INTEROP else None
 
 
 @contextmanager
@@ -92,10 +114,16 @@ def build(tree, profile):
     members = {}
     with TemporaryDirectory(dir=archive.parent) as temp:
         folder = Path(temp)
+        if profile == INTEROP:
+            includes = peer.stage(folder, peer.ULTRA) / peer.O80
         for source, names in profile.sources:
             rec = recipes[source.suffix]
             dest = folder / (source.stem + ".o")
+            if source == BLIT:
+                source = includes / source.name
             command = object_command(tree, rec, source, dest)
+            if source == DAMAGE:
+                command += ["-I", str(includes)]
             subprocess.run(command, cwd=rec["directory"], check=True, timeout=180)
             raw = dest.read_bytes()
             parsed = read_symbols(raw, 1)
@@ -117,7 +145,11 @@ def build(tree, profile):
             "Archive members",
         )
         staged.replace(archive)
-    report = {"archive_sha256": sha256(archive.read_bytes()).hexdigest(), "members": members}
+    report = {
+        "archive_sha256": sha256(archive.read_bytes()).hexdigest(),
+        "members": members,
+        "peer_revision": peer_revision(profile),
+    }
     archive.with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
     print("Built O80 I/O archive:", json.dumps(report))
 
@@ -126,6 +158,7 @@ def verify_link(tree, data, profile):
     archive = tree / "build" / profile.path
     report = json.loads(archive.with_suffix(".json").read_text(encoding="utf8"))
     require(sha256(archive.read_bytes()).hexdigest() == report["archive_sha256"], "Archive changed")
+    require(report["peer_revision"] == peer_revision(profile), "Wrong O80 peer revision")
     require(list(report["members"]) == [p.stem + ".o" for p, _ in profile.sources], "Wrong link profile")
     for source, _ in profile.sources:
         member = report["members"][source.stem + ".o"]
@@ -138,7 +171,7 @@ def verify_link(tree, data, profile):
     return {
         **report,
         "defined_by_kernel": list(profile.anchors),
-        "storage_classes_linked": profile == STORAGE,
+        "storage_classes_linked": profile.storage,
         "class_registration_tested": False,
         "executed": False,
     }
@@ -147,5 +180,7 @@ def verify_link(tree, data, profile):
 if __name__ == "__main__":
     require(Path(os.environ["UNIXNU_DEVICE"]).resolve() == ROOT, "Unexpected board directory")
     parser = argparse.ArgumentParser()
-    parser.add_argument("--storage", action="store_true")
-    build(Path.cwd(), STORAGE if parser.parse_args().storage else IO)
+    choices = parser.add_mutually_exclusive_group()
+    choices.add_argument("--storage", action="store_const", dest="profile", const=STORAGE)
+    choices.add_argument("--interop", action="store_const", dest="profile", const=INTEROP)
+    build(Path.cwd(), parser.parse_args().profile or IO)

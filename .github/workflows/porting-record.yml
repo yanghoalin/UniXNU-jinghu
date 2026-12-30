@@ -50,3 +50,7 @@ jobs:
         run: |
           python3 -c 'from tools.sources import SOC, fetch_source, pins; fetch_source(SOC.name, pins()[SOC.name])'
           python3 -m tools.storage
+      - name: Compare synthetic input, display and RAM with pinned Ultra projects
+        working-directory: device
+        run: |
+          python3 -m tools.interop --fetch --sanitize

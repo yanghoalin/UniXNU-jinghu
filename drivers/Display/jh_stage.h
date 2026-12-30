@@ -30,6 +30,8 @@ struct jh_job;
 typedef int (*jh_dispatch)(void *context, struct jh_job *job);
 int jh_make_codes(uint8_t codes[JH_CODES], const uint16_t thresholds[255]);
 int jh_render_band(struct jh_job *job, unsigned index);
+// Convert into staging only. Consume it only on success, before any buffer reuse.
+int jh_prepare_frame(const jh_render *request, jh_dispatch dispatch, void *context);
 int jh_stage_frame(const jh_render *request, jh_dispatch dispatch, void *context);
 
 #ifdef __cplusplus

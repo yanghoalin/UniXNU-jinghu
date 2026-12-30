@@ -1,0 +1,48 @@
+# 三个项目如何用同一组样本复核 Ultra
+
+2026 年 12 月 30 日核对。在 jinghu 上，公开的存储与显示源码可以脱离具体系统版本测试。还没有在这台 Ultra 上启动 XNU。所有数字均来自电脑里的合成输入。
+
+## 对照来源
+
+| 项目 | 这次用到的材料 | 可以共同验证的问题 |
+|---|---|---|
+| [WHR6666-creater / pad7ultra2macos27.3](https://github.com/WHR6666-creater/pad7ultra2macos27.3/tree/805ef8ca22bd5f60da5438612a958757929d7eb0) | 16 GB 主配置、12 GB 回归、`O80Capacity.c`、`O80Blit.c` | 哪些保留区会使交接记录失效，横竖屏如何只复制变化区域 |
+| [PaeoniaOS 的 Ultra 移植](https://github.com/wfqefwqf/paeoniaos-xiaomi-jinghu-port/tree/29aa8e332a3b753a55ea691ae45366e0c640d3fc/early-bringup/touch-thp) | 基于 [jinghu-linux](https://github.com/ayyy7128/jinghu-linux) 的 GT7997F 触控解码器和重新校准记录 | 相同输入下，整数解码的坐标、按下与抬起时序是否一致 |
+| [7S Pro 8 GB 实验](https://github.com/a573364948/violin-macos-8gb/tree/b9aa3e70b9d19aa767354f6d7cde890fe2406082/experiments/stage6b) | [四段完成后才提交](frame-stage.md)的独立参照 | 转换失败时目标是否保持原状，重叠矩形是否重复写入 |
+
+WHR 的[构建记录](https://github.com/WHR6666-creater/pad7ultra2macos27.3/blob/805ef8ca22bd5f60da5438612a958757929d7eb0/docs/bringup.md)面向 `26C62`。本仓库固定 `26C5035r`。两边未互换内核、系统卷、接口文件或扩展。PaeoniaOS 的实机记录属于另一套系统，7S Pro 的桌面记录属于另一款设备。
+
+[wenjinliuu 的 Linux 离线构建记录](https://github.com/wenjinliuu/Xiaomi-Pad-7-Ultra-OS/tree/a52654dd729b2db812ef75081266db1ba7b67425)已封存，可供复建时参考。[Iristar16 的 XRING 研究](https://github.com/Iristar16/UniXNU-XRING/tree/b833af5f92a52ff4ed3e51a0f513171d0ffd82ad)还在分析分散内存布局与早期映射。这里只引用这两份研究，没有导入其代码。
+
+## 在电脑上复核
+
+Linux 需要 Python 3.11 或更新版本、Git、GCC、dtc 和 libfdt 开发文件。Windows 先按[完整环境](reproduce.md)取得固定的 EDK II 参考源码。以下两条命令在仓库根目录执行，网络访问限于获取固定的公开源码。
+
+```sh
+python tools/sources.py --ram-only
+python -m tools.interop --fetch --out comparison.json
+```
+
+再次运行可省略 `--fetch`。`--out` 只创建新文件，也可以省略。Linux 可加 `--sanitize` 检查越界和未定义行为。程序只编译[清单](../tools/peer_inputs.py)中核对过版本和内容摘要的外部文件。WHR 的两个模块与触控参考头文件保留各自的 MIT 许可，分别见 [WHR 许可](https://github.com/WHR6666-creater/pad7ultra2macos27.3/blob/805ef8ca22bd5f60da5438612a958757929d7eb0/LICENSE)和[触控文件声明](https://github.com/wfqefwqf/paeoniaos-xiaomi-jinghu-port/blob/29aa8e332a3b753a55ea691ae45366e0c640d3fc/early-bringup/touch-thp/src/jinghu_thp_decode.h)。仓库不重新分发第三方源码或链接产物。
+
+## 17 组内存样本
+
+[生成器](../tools/peer_ram.py)为每组输入生成一棵树。固定版本的 Mu 读取总量、主区大小和上界。随后将同一棵树、解析器读数和合成规格交给[比较程序](../tests/peer_capacity.c)。它把设备树头部保留项也算作固定保留区，模拟构造 32 字节的交接记录。真实系统中的来源、新鲜度、是否回退必须另行核实。所有上界都不包含终点。
+
+| 场景 | Mu 上界 | 本项目扣除固定保留区后的上界 | WHR 结果 |
+|---|---|---|---|
+| 3 + 8 + 1 GiB 和五种 16 GiB 分布 | 随主区长度变化 | 与 Mu 一致 | 6 组都接受，另核对 16 KiB 对齐和排除的高区 |
+| 8 GiB 声明搭配 12 GiB 标签 | `0x1ffffe000` | 同左 | 拒绝容量不符 |
+| 33 个保留区，第 33 项更早 | `0x2f0000000` | `0x180000000` | 超过 32 项输入上限，调换顺序仍拒绝 |
+| 一个节点的第 9 段更早 | `0x2f0000000` | `0x180000000` | 交接记录不一致 |
+| 保留项只在头部 | `0x2ffffe000` | `0x180000000` | 交接记录不一致 |
+| 保留区跨过主区起点 | `0x2ffffe000` | 无可用前缀 | 拒绝 |
+| 动态池尚未落位 | `0x2ffffe000` | 只有固定区估算 | 缺少池已定位的证据，拒绝 |
+
+其余四种边界输入通过。保留项数量和顺序的用例来自 [ericzhi 的反馈](https://github.com/yanghoalin/UniXNU-jinghu/issues/1#issuecomment-8200266312)。可把三个失败输入与各自的对照组一起用于回归，不要把被拒绝的交接记录改成可分配内存。真实容量对照见[单独的采样说明](ram-sample.md)。
+
+## 局部写入和触控
+
+[适配器](../drivers/Display/jh_damage.c)先完成四段 RGBA16F 到 BGRA8 转换，再调用 WHR 的原版复制函数。源和目标是普通内存。横竖屏都验证了重叠、重复矩形和最后一个像素。每次整帧最后复制 27,340,800 字节，合并后的 2,401 个变化像素复制 9,604 字节，相同内容标记的空更新复制 0 字节。断帧、越界和过期提交不会更新目标或历史。目标行尾填充保持原样。计数只覆盖最后的写入，前面的颜色转换仍处理整帧。
+
+[触控对照](thp.md)覆盖 229 帧。这里只比较算法结果，没有执行外部项目中读写硬件的工作线程，也没有接触实际输入。

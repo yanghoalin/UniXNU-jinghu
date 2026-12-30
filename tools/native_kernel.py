@@ -10,10 +10,12 @@ import struct
 import subprocess
 import sys
 from hashlib import sha256
+from itertools import pairwise
 
 from . import sources, stage_cpu
 from .sources import BOARD_REPOS, ROOT, SOC
 from .stage_os import TOTAL_PATCHES
+from .storage_init import initializer_tables, inspect_order
 from .validation import require
 
 OUT = ROOT / "build"
@@ -38,6 +40,7 @@ def executable_info(data):
     require(end <= len(data) and count <= size // 8, "Mach-O load command table")
     regions = []
     segments = []
+    initializers = []
     extents = []
     entry = None
     for _ in range(count):
@@ -55,6 +58,7 @@ def executable_info(data):
             )
             if vsize:
                 require(address + vsize < 1 << 64, "Overflowing virtual segment")
+                initializers.extend(initializer_tables(data, pos, sections))
                 extents.append((address, address + vsize))
                 segments.append(
                     {
@@ -75,7 +79,7 @@ def executable_info(data):
         pos += length
     require(pos == end and regions, "No code segment or incomplete table")
     extents.sort()
-    require(all(a[1] <= b[0] for a, b in zip(extents, extents[1:])), "Overlapping segments")
+    require(all(a[1] <= b[0] for a, b in pairwise(extents)), "Overlapping segments")
     base, limit = extents[0][0], extents[-1][1]
     require(base % 4096 == 0 and limit - base <= 254 * 1024**2, "DarwinBoot segment span")
     require(entry is not None and entry % 4 == 0, "Missing or unaligned thread PC")
@@ -90,6 +94,7 @@ def executable_info(data):
         "format": "MH_EXECUTE",
         "arch": "arm64e",
         "segments": segments,
+        "initializer_tables": initializers,
         "executable_segments": [region[-1] for region in regions],
         "entry_segment": segment,
         "virtual_base": hex(base),
@@ -104,6 +109,16 @@ def executable_info(data):
 def prepare(jobs, profile=None):
     # Check each pinned input before importing or executing its Python modules.
     checked = sources.check("kernel")
+    from .driver_archive import INTEROP, peer_revision
+
+    if profile == INTEROP:
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from . import peer_inputs
+
+        with TemporaryDirectory() as temp:
+            peer_inputs.stage(Path(temp), peer_inputs.ULTRA)
     from .integration import context_factory
     from .upstream import cli, config, kernel
 
@@ -156,6 +171,7 @@ def prepare(jobs, profile=None):
     plan = {
         "io_archive_requested": bool(profile),
         "board_archive": profile.path if profile else None,
+        "peer_revision": peer_revision(profile),
         "profile": ctx.board["board"]["os_profile"],
         "source": checked["revisions"]["xnu"],
         "version": version["UNIXNU_XNU_VERSION"],
@@ -196,9 +212,9 @@ def verify_reader(native):
 
 
 def link(ctx, modules, profile=None):
-    from .upstream import cli, kernel
-    from .linked_layout import replay
     from .driver_archive import link_options, verify_link
+    from .linked_layout import replay
+    from .upstream import cli, kernel
 
     require(
         platform.system() in {"Darwin", "Linux"}, "Linking needs Xcode or the UniXNU Linux toolchain"
@@ -224,6 +240,8 @@ def link(ctx, modules, profile=None):
     print("Verified IOKit target:", target, flush=True)
     layout, copied = replay(ctx, result, data, OUT)
     io = verify_link(ctx.tree, data, profile) if profile else None
+    if profile and profile.storage:
+        io["static_initializers"] = inspect_order(data, result["initializer_tables"])
     return {
         "linked_io": io,
         "kernel": result,
@@ -236,7 +254,7 @@ def link(ctx, modules, profile=None):
 
 
 def main():
-    from .driver_archive import IO, STORAGE
+    from .driver_archive import INTEROP, IO, STORAGE
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--link", action="store_true", help="Run the native XNU build")
@@ -254,6 +272,13 @@ def main():
         action="store_const",
         const=STORAGE,
         help="Diagnostic I/O link including both block storage classes. Never boot it",
+    )
+    profiles.add_argument(
+        "--link-interop",
+        dest="profile",
+        action="store_const",
+        const=INTEROP,
+        help="Diagnostic storage link plus the pinned O80Blit implementation and display adapter",
     )
     parser.add_argument(
         "--driver-objects",
@@ -302,7 +327,7 @@ def main():
         io_report.write_text(json.dumps(inspection, indent=2) + "\n", encoding="utf8")
         print("Independent I/O objects:", json.dumps(inspection), flush=True)
         require(inspection["compiled"], "Driver object build failed")
-        if args.profile == STORAGE:
+        if args.profile and args.profile.storage:
             for name in ("IOBlockStorageDevice", "XringUfsBlock"):
                 sample = inspection["objects"][name]
                 require(

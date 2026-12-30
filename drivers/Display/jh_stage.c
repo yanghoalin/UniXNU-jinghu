@@ -85,14 +85,23 @@ int jh_render_band(struct jh_job *job, unsigned index) {
     return 1;
 }
 
-int jh_stage_frame(const jh_render *request, jh_dispatch dispatch, void *context) {
+int jh_prepare_frame(const jh_render *request, jh_dispatch dispatch, void *context) {
     if (!request || !dispatch || !disjoint(request))
         return 0;
     struct jh_job job = {*request, 0, 0, 0};
     if (!dispatch(context, &job) || __atomic_load_n(&job.rejected, __ATOMIC_ACQUIRE) ||
         __atomic_load_n(&job.finished, __ATOMIC_ACQUIRE) != (1u << JH_BANDS) - 1)
         return 0;
-    const jh_render *r = &job.frame;
+    return 1;
+}
+
+int jh_stage_frame(const jh_render *request, jh_dispatch dispatch, void *context) {
+    if (!request)
+        return 0;
+    const jh_render frame = *request;
+    const jh_render *r = &frame;
+    if (!jh_prepare_frame(r, dispatch, context))
+        return 0;
     for (unsigned y = 0; y < r->height; ++y)
         __builtin_memcpy(r->destination.data + y * r->destination.pitch,
                          r->staging.data + y * r->staging.pitch, r->width * 4u);

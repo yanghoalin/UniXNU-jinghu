@@ -85,6 +85,7 @@ def verify(args):
         patches,
         ram,
         storage,
+        thp,
     )
 
     status, fdt = integration.configure(OUT)
@@ -105,6 +106,7 @@ def verify(args):
     data["allocation"] = allocation.replay(OUT, profile)
     data["display"] = display.run(OUT)
     data["storage"] = storage.run(OUT)
+    data["thp"] = thp.run(OUT)
     folder = None
     if args.full:
         folder = ASSETS / "ota"
