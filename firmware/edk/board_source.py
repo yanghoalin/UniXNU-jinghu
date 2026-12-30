@@ -51,6 +51,26 @@ def platform_packages(work):
     return versions
 
 
+def match_xhci(work):
+    """Adapt the sole USB registration call to the selected Mu header."""
+    header = work / "Mu_Basecore/MdeModulePkg/Include/Library/NonDiscoverableDeviceRegistrationLib.h"
+    text = header.read_text(encoding="utf8")
+    args = text.split("RegisterNonDiscoverableMmioDevice (")[-1].split("...")[0].split()
+    require(args[:3] == ["IN", "NON_DISCOVERABLE_DEVICE_TYPE", "Type,"], "Review registration ABI")
+    path = work / SILICON / "Drivers/O1AcpiDxe/O1AcpiDxe.c"
+    require(
+        sha256(path.read_bytes()).hexdigest()
+        == "587a56ed25fb316442b47ed605abb051e39cd4e502f67da64306eec4cfe76002",
+        "Review USB source",
+    )
+    src = path.read_text(encoding="utf8")
+    prefix = "RegisterNonDiscoverableMmioDevice (\n"
+    extra = "             0,\n"
+    call = prefix + extra + "             NonDiscoverableDeviceTypeXhci,"
+    require(src.count(call) == 1, "Unexpected USB registration")
+    path.write_text(src.replace(call, call.replace(extra, "")), encoding="utf8", newline="\n")
+
+
 def bind_platform(work):
     """Keep all authentication and verification code in the selected upstream packages."""
     platform = work / PLATFORM
@@ -132,6 +152,7 @@ def stage(work):
     for name in BASE_MODULES:
         versions["Mu_Basecore/" + name] = module(work / "Mu_Basecore", name, True)
     copy_packages(work)
+    match_xhci(work)
     bind_platform(work)
     return versions
 
