@@ -29,6 +29,7 @@ BASE_MODULES = (
     "MdeModulePkg/Universal/RegularExpressionDxe/oniguruma",
     sources.FDT_MODULE,
     "MdePkg/Library/MipiSysTLib/mipisyst",
+    "SecurityPkg/DeviceSecurity/SpdmLib/libspdm",
 )
 
 COLLECTOR = "SecurityPkg/CryptoIndicatorTable/CryptoIndicatorTableDxe.inf"

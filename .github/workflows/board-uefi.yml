@@ -57,7 +57,9 @@ jobs:
           export EDK_TOOLS_PATH="$PWD/Mu_Basecore/BaseTools"
           export PACKAGES_PATH="$PWD:$PWD/Mu_Basecore:$PWD/Silicon/Xring:$PWD/Silicon/Silicium:$PWD/Common/Mu:$PWD/Common/Mu_OEM_Sample:$PWD/Platforms:$PWD/Platforms/Xiaomi"
           export CLANG_BIN=/usr/lib/llvm-18/bin/
-          export CLANGDWARF_BIN="$CLANG_BIN" CLANG_HOST_BIN="$CLANG_BIN"
+          export CLANGDWARF_BIN="$CLANG_BIN" CLANG_HOST_BIN=/usr/bin/
+          test -x "${CLANG_HOST_BIN}make"
+          test -x "${CLANGDWARF_BIN}clang"
           export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$CLANG_BIN:$PATH"
           export PYTHON_COMMAND=python3
           export CONF_PATH="$WORKSPACE/Conf"
