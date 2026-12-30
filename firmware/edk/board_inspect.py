@@ -11,6 +11,7 @@ from uuid import UUID
 
 from tools.validation import require
 
+from .board_route import STORAGE, check_interfaces, early_order
 from .board_source import PLATFORM, SILICON
 from .inputs import APP_INF, DRIVER_INF
 from .pair import pe_info, read
@@ -80,7 +81,8 @@ def inspect(work, output, metadata):
         index[ident] = kind, payload
     protocol = UUID(metadata["protocol"])
     linked = {}
-    selected = {"UniXNU": APP_INF, "DarwinBoot": DRIVER_INF}
+    binaries = {}
+    selected = {"UniXNU": APP_INF, "DarwinBoot": DRIVER_INF, **STORAGE}
     selected.update({name: f"{SILICON}/Drivers/{name}/{name}.inf" for name in DRIVERS})
     for name, path in selected.items():
         ident = identifier(work / path)
@@ -90,6 +92,7 @@ def inspect(work, output, metadata):
         kind, payload = index[ident]
         require(kind == (9 if name == "UniXNU" else 7), f"File type of {name}")
         binary = executable(payload)
+        binaries[name] = binary
         standalone = output / "AARCH64" / (name + ".efi")
         require(binary == standalone.read_bytes(), f"Embedded {name} differs from linked file")
         linked[name] = {"guid": str(ident), "bytes": len(binary), "sha256": sha256(binary).hexdigest()}
@@ -102,6 +105,11 @@ def inspect(work, output, metadata):
         "main_bytes": len(main),
         "main_files": len(index),
         "verified_modules": linked,
+        "dxe_apriori": early_order(
+            index, UUID(linked["O1FdtDxe"]["guid"]), UUID(linked["O1GopDxe"]["guid"])
+        ),
+        "mapped_protocol_ids": check_interfaces(work, binaries),
+        "volume_opened": False,
         "device_booted": False,
         "boot_image_created": False,
         "driver_dispatch_observed": False,

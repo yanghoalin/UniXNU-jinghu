@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from uuid import UUID
 
 from firmware.edk.board_inspect import LZMA_SECTION, decompress, identifier, main_volume
+from firmware.edk.board_route import APRIORI, early_order
 from firmware.edk.board_source import stage
 
 
@@ -21,6 +22,20 @@ def wrapped(data, kind=0x17, prefix=b""):
 
 
 class FirmwareReader(unittest.TestCase):
+    def test_early_order(self):
+        fdt, gop = UUID(int=1), UUID(int=2)
+
+        def check(*ids):
+            raw = b"".join(value.bytes_le for value in ids)
+            data = (len(raw) + 4).to_bytes(3, "little") + b"\x19" + raw
+            index = {APRIORI: (2, data), fdt: (7, b""), gop: (7, b"")}
+            return early_order(index, fdt, gop)
+
+        self.assertEqual(check(fdt, gop)["gop_position"], 2)
+        for items in [(), (gop, fdt), (fdt,), (fdt, fdt, gop), (fdt, gop, UUID(int=3))]:
+            with self.assertRaises(ValueError):
+                check(*items)
+
     def test_round_trip(self):
         payload = bytes(range(256)) * 8
         self.assertEqual(decompress(wrapped(payload)), payload)
