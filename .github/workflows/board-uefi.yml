@@ -1,0 +1,79 @@
+name: O80 firmware build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [bringup/xnu-link]
+    paths:
+      - '.github/workflows/board-uefi.yml'
+      - 'firmware/edk/board_*.py'
+      - 'firmware/edk/inputs.py'
+      - 'firmware/edk/pair.py'
+      - 'firmware/edk/volume.py'
+      - 'tests/test_board_uefi.py'
+      - 'sources.json'
+
+permissions:
+  contents: read
+
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: device
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: device
+          persist-credentials: false
+      - name: Check reader and pin board inputs
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_board_uefi.py
+          mkdir -p build
+          python3 -m firmware.edk.board_source --stage build/mu | tee build/board-sources.json
+      - name: Install ARM64 cross tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-18 llvm-18 lld-18 nasm uuid-dev \
+            acpica-tools gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu python3-setuptools
+      - name: Build the O80 firmware with the macOS menu enabled
+        run: |
+          set -euo pipefail
+          cd build/mu
+          export WORKSPACE="$PWD"
+          export EDK_TOOLS_PATH="$PWD/Mu_Basecore/BaseTools"
+          export PACKAGES_PATH="$PWD:$PWD/Mu_Basecore:$PWD/Silicon/Xring:$PWD/Silicon/Silicium:$PWD/Common/Mu:$PWD/Common/Mu_OEM_Sample:$PWD/Platforms:$PWD/Platforms/Xiaomi"
+          export CLANG_BIN=/usr/lib/llvm-18/bin/
+          export CLANGDWARF_BIN="$CLANG_BIN" CLANG_HOST_BIN="$CLANG_BIN"
+          export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$CLANG_BIN:$PATH"
+          export PYTHON_COMMAND=python3
+          export CONF_PATH="$WORKSPACE/Conf"
+          mkdir -p "$CONF_PATH"
+          for file in target tools_def build_rule; do
+            cp "$EDK_TOOLS_PATH/Conf/$file.template" "$CONF_PATH/$file.txt"
+          done
+          make -C "$EDK_TOOLS_PATH/Source/C" -j4 > ../basetools.log 2>&1 || {
+            tail -n 40 ../basetools.log
+            exit 1
+          }
+          build -p Platforms/Xiaomi/jinghuPkg/jinghu.dsc -a AARCH64 -t CLANGDWARF -b DEBUG -n 4 \
+            -D ENABLE_MACOS=1 -D ENABLE_SECUREBOOT=1 \
+            -D FD_BASE=0x100000000 -D FD_SIZE=0x400000 -D FD_BLOCKS=0x400 \
+            > ../board.log 2>&1 || {
+              grep -iE 'error|not found|unexpected|failed|No such file|unresolved|undefined|out of space' ../board.log | cut -c 1-350 | head -n 45 || true
+              tail -n 35 ../board.log | cut -c 1-420
+              exit 1
+            }
+          tail -n 16 ../board.log
+      - name: Read back the actual nested firmware volume
+        run: |
+          set -euo pipefail
+          python3 -m firmware.edk.board_inspect build/mu build/board-sources.json | tee build/board-result.json
+          echo '### O80 platform build only. No boot image, upload or device access.' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' build/board-result.json >> "$GITHUB_STEP_SUMMARY"

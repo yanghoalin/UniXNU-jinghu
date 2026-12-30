@@ -1,0 +1,102 @@
+"""Verify a local O80 build all the way from its FD container to the two linked UEFI programs."""
+
+import argparse
+from hashlib import sha256
+import json
+import lzma
+from pathlib import Path
+import re
+from struct import unpack_from
+from uuid import UUID
+
+from tools.validation import require
+
+from .board_source import PLATFORM, SILICON
+from .inputs import APP_INF, DRIVER_INF
+from .pair import pe_info, read
+from .volume import executable, files, sections
+
+FV_MAIN = UUID("B2C3D4E5-F607-4890-9123-456789ABCDFF")
+FV_IMAGE = UUID("9E21FD93-9C72-4c15-8C4B-E77F1DB2D792")
+LZMA_SECTION = UUID("EE4E5898-3914-4259-9D6E-DC7BD79403CF")
+DRIVERS = ("O1FdtDxe", "O1GopDxe", "O1PmicKeyDxe", "O1UfsDxe", "O1AcpiDxe")
+
+
+def single(payload, tag):
+    (part,) = list(sections(payload))
+    require(part[0] == tag, f"Expected section type {tag:#x}")
+    return part[1]
+
+
+def decompress(guided):
+    require(len(guided) >= 20 and guided[:16] == LZMA_SECTION.bytes_le, "Expected LZMA guided section")
+    skip, attributes = unpack_from("<HH", guided, 16)
+    require(skip == 24 and attributes & 1, "Unexpected GUID section layout")
+    stream = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=128 << 20)
+    raw = stream.decompress(guided[skip - 4 :], max_length=32 << 20)
+    require(stream.eof and not stream.unused_data, "Incomplete or concatenated data")
+    return single(raw, 0x17)
+
+
+def main_volume(fd):
+    require(len(fd) == 0x400000, "Expected the O80 4 MiB firmware device")
+    length = unpack_from("<Q", fd, 32)[0]
+    require(length <= len(fd) and all(b == 0xFF for b in fd[length:]), "Unexpected FD trailer")
+    outer = list(files(fd[:length]))
+    require(len(outer) == 2 and sum(t == 3 for _, t, _ in outer) == 1, "Expected one SEC module")
+    (wrapper,) = [p for ident, t, p in outer if ident == FV_IMAGE and t == 0x0B]
+    return decompress(single(wrapper, 2))
+
+
+def identifier(path):
+    (file_id,) = re.findall(r"^\s*FILE_GUID\s*=\s*([0-9A-Fa-f-]+)", read(path), re.M)
+    return UUID(file_id)
+
+
+def inspect(work, output, metadata):
+    fd = (output / "FV/SILICIUM_UEFI.fd").read_bytes()
+    main = main_volume(fd)
+    require(main == (output / "FV/FVMAIN.Fv").read_bytes(), "Embedded FV differs from build output")
+    index = {}
+    for ident, kind, payload in files(main, FV_MAIN):
+        require(ident not in index, "Repeated firmware GUID")
+        index[ident] = kind, payload
+    protocol = UUID(metadata["protocol"])
+    linked = {}
+    selected = {"UniXNU": APP_INF, "DarwinBoot": DRIVER_INF}
+    selected.update({name: f"{SILICON}/Drivers/{name}/{name}.inf" for name in DRIVERS})
+    for name, path in selected.items():
+        ident = identifier(work / path)
+        if name == "UniXNU":
+            require(ident == UUID(metadata["application_guid"]), "Menu GUID mismatch")
+        require(ident in index, f"{name} is absent from FVMAIN")
+        kind, payload = index[ident]
+        require(kind == (9 if name == "UniXNU" else 7), f"File type of {name}")
+        binary = executable(payload)
+        standalone = output / "AARCH64" / (name + ".efi")
+        require(binary == standalone.read_bytes(), f"Embedded {name} differs from linked file")
+        linked[name] = {"guid": str(ident), "bytes": len(binary), "sha256": sha256(binary).hexdigest()}
+        if name in ("UniXNU", "DarwinBoot"):
+            linked[name].update(pe_info(binary, 10 if kind == 9 else 11, protocol))
+    return {
+        "model": PLATFORM,
+        "fd_bytes": len(fd),
+        "fd_sha256": sha256(fd).hexdigest(),
+        "main_bytes": len(main),
+        "main_files": len(index),
+        "verified_modules": linked,
+        "device_booted": False,
+        "boot_image_created": False,
+        "driver_dispatch_observed": False,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("metadata", type=Path)
+    args = parser.parse_args()
+    result = inspect(
+        args.work, args.work / "Build/jinghuPkg/DEBUG_CLANGDWARF", json.loads(read(args.metadata))
+    )
+    print(json.dumps(result, indent=2))

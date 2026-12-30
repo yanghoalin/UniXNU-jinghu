@@ -1,4 +1,4 @@
-"""Read back a small uncompressed EDK II FFS2 test volume. Never accept it as board firmware."""
+"""Inspect the bounded FFS2 and small section layouts used by the two build tests."""
 
 from hashlib import sha256
 from struct import iter_unpack, unpack_from
@@ -9,11 +9,17 @@ from tools.validation import require
 FFS2 = UUID("8c8ce578-8a3d-4f1c-9935-896185c32dd3")
 
 
-def header_size(data):
+def header_size(data, name=None):
     require(len(data) >= 72 and data[16:32] == FFS2.bytes_le, "Expected FFS2")
     size, signature, attrs, length, _, ext, _, version = unpack_from("<Q4sIHHHBB", data, 32)
     require(signature == b"_FVH" and version == 2 and size == len(data), "Invalid volume header")
-    require(attrs & 0x800 and not ext, "Unsupported erase polarity or extended volume header")
+    require(attrs & 0x800, "Unsupported erase polarity")
+    if name:
+        require(length <= ext <= size - 20 and data[ext : ext + 16] == name.bytes_le, "FV name")
+        extension_size = unpack_from("<I", data, ext + 16)[0]
+        require(20 <= extension_size <= size - ext, "FV extension length")
+    else:
+        require(not ext, "Unexpected named volume")
     require(
         length == 72
         and unpack_from("<IIII", data, 56) == (size // 4096, 4096, 0, 0)
@@ -24,8 +30,8 @@ def header_size(data):
     return length
 
 
-def files(data):
-    pos = header_size(data)
+def files(data, name=None):
+    pos = header_size(data, name)
     while pos < len(data):
         head = data[pos : pos + 24]
         if head == b"\xff" * len(head):
@@ -43,18 +49,22 @@ def files(data):
         pos += (size + 7) & ~7
 
 
-def executable(payload):
+def sections(payload):
     pos = 0
-    binaries = []
     while pos < len(payload):
         require(len(payload) - pos >= 4, "Short section header")
         length = int.from_bytes(payload[pos : pos + 3], "little")
         require(4 <= length < 0xFFFFFF and pos + length <= len(payload), "Section size")
-        kind = payload[pos + 3]
+        yield payload[pos + 3], payload[pos + 4 : pos + length]
+        pos += (length + 3) & ~3
+
+
+def executable(payload):
+    binaries = []
+    for kind, body in sections(payload):
         require(kind in (0x10, 0x15, 0x13), "Unexpected section")
         if kind == 0x10:
-            binaries.append(payload[pos + 4 : pos + length])
-        pos += (length + 3) & ~3
+            binaries.append(body)
     require(len(binaries) == 1, "Expected one PE32 section")
     return binaries[0]
 
