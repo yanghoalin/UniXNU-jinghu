@@ -45,3 +45,8 @@ jobs:
           git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer
           cd device
           python3 -m tools.frame_stage
+      - name: Exercise the pinned read-only UFS request code in memory
+        working-directory: device
+        run: |
+          python3 -c 'from tools.sources import SOC, fetch_source, pins; fetch_source(SOC.name, pins()[SOC.name])'
+          python3 -m tools.storage

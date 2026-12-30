@@ -44,6 +44,8 @@ python3 tools/sources.py --kernel-only
 python3 -m tools.native_kernel
 # 下行在具备上游工具链的 macOS 构建机运行
 python3 -m tools.native_kernel --link -j 3
+# 包含板级归档，并独立比对 I/O 对象所需的外部符号
+python3 -m tools.native_kernel --link --link-io --driver-objects -j 3
 ```
 
 [内核构建流程](../.github/workflows/native-kernel.yml)记录工具链和源码准备。`build/kernel-plan.json` 仅检查计划，`build/kernel-link.json` 单独记录链接和解析结果。`check.py --full` 的 `build/results.json` 始终只反映该次主机测试。各次运行的编译产物留在本次构建目录，托管执行器结束即清理，仓库未上传产物。

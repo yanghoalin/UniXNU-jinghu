@@ -84,6 +84,7 @@ def verify(args):
         ota,
         patches,
         ram,
+        storage,
     )
 
     status, fdt = integration.configure(OUT)
@@ -103,6 +104,7 @@ def verify(args):
     data["darwinboot"] = loader.validate("gcc", profile, fdt, OUT)
     data["allocation"] = allocation.replay(OUT, profile)
     data["display"] = display.run(OUT)
+    data["storage"] = storage.run(OUT)
     folder = None
     if args.full:
         folder = ASSETS / "ota"

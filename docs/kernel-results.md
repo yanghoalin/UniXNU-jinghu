@@ -69,6 +69,14 @@
 
 本次内核没有定义两个样本的入口符号。存储结果只涵盖 `XringUfs.cpp`，没有编译全部块存储层。显示回调的[真实实现](https://github.com/UniXNU/GopFramebuffer/blob/c24022f03d812b2d7637825fe3e91896d6bba100/NativeLegacyDisplay.cpp#L4052)调用显示对象的 `gpuComplete`。同一源文件还需要生成的 `OriginalLegacyFramebufferABI.h`。当前固定的子模块中没有这个头文件。[上游验收代码](https://github.com/UniXNU/UniXNU/blob/ef97191f9624513d043f72de91f778d8e3f4f3d3/scripts/check-native-legacy-display.py#L26)会核对生成件的摘要。后续需要核实与当前系统相符的接口及生成来源，再测试两个对象的实际链接和完成通知。
 
+## 第五次构建加入板级归档
+
+[4ba37eb 的构建记录](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52755254000)在五个基础归档外加入了 215,528 字节的 `libJinghuIO.a`。四个成员分别是公共层的 `XringUfs.o` 和本项目的 `jh_frame.o`、`jh_spi.o`、`jh_info.o`。在最终的 ARM64e 可执行文件中核对到一个只读 UFS 入口和九个汇顶函数的定义。没有调用或注册这些函数。
+
+本次内核 25,942,704 字节，SHA-256 为 `f992b1385030b33b4dd547d2eef0314b877af33bc5283b21d929220c249672be`。DarwinBoot 离线复制十个段，检查范围 27,115,520 字节，含 1,140,048 个零填充字节。入口指令一致。块设备类、显示提交和系统扩展未链接。显示回调仍缺失。
+
+在[原生编译环境](bringup.md)中执行 `python3 -m tools.native_kernel --link --link-io --driver-objects -j 3`。省略 `--link-io` 可保留基础内核。只需要复核块层行为时用[主机回放](storage.md)，无需 Mac。
+
 ## 仍待验证
 
 - 固定版 Mu 在四种[合成保留区布局](ram-review.md)下与保守估算存在差异。还缺同一次启动的设备树、EFI 内存表和可读文件卷。
