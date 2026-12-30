@@ -1,21 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Host adapter for the pure FDT parser. No firmware handoff or device access.
-#include <stdint.h>
 #include <stdio.h>
-
-#define IN
-#define OUT
-#define CONST const
-#define TRUE 1
-#define FALSE 0
-typedef char CHAR8;
-typedef int BOOLEAN;
-typedef int32_t INT32;
-typedef uint8_t UINT8;
-typedef uint32_t UINT32;
-typedef uint64_t UINT64;
-typedef uintptr_t UINTN;
-
+#include "ram_types.h"
 #include "O1DynamicRam.h"
 
 static UINT8 Tree[O1_FDT_MAX_SIZE];

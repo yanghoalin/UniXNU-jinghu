@@ -29,6 +29,19 @@ python3 -m tools.ram_review
 
 另有 32 段、8 个元组、重复描述和未定址动态池四个对照。固定版 Mu 按起始地址筛选，记录至多 32 段，每个节点至多 8 个元组。诊断代码使用 libfdt 合并判断保留表、固定区及初始内存盘，累计超过 128 个显式区间时拒绝该描述。它保留 Mu 的 8 KiB 尾部余量、4 KiB 向下取整和最低容量条件。
 
+## 解析器返回失败后，谁决定可用上界
+
+`python3 -m tools.ram` 还会运行 [10 次交接回放](../tests/ram_publish.c)。[主机适配](../tools/ram_publish.py)先验证源文件摘要，把三处地址转换换成测试进程中的数组与结构体，省略缓存维护指令。原始判断、发布字段和读取函数保持原样。单独的解析器测试依旧直接包含上游头文件。
+
+| 同一进程中的输入变化 | 观察到的结果 |
+|---|---|
+| 首次提供 8 GiB 描述，再提供 12 GiB 描述 | 沿用第一次发布的 8 GiB。模拟清空有效标记后才读到 12 GiB |
+| 已发布 12 GiB，再提供 `0x1e8000000` 开始的固定保留区 | 有效记录仍返回 `0x2ffffe000`。模拟记录失效后返回较低上界 |
+| 首次保留区从 `0x11c000000` 开始，剩余前缀未超过最低要求 | 单独的解析器拒绝。调用方仍发布默认的 12 GiB 和 `0x2ffffe000` |
+| 交接标记缺失或地址没对齐 | 使用默认值 |
+
+[板级调用方](https://github.com/ayyy7128/Mu-XringO1/blob/f78cd0e96519a599ee89d1ab2446c45d2c2d318d/Platforms/Xiaomi/jinghuPkg/Library/MemoryMapLib/MemoryMapLib.c)提供默认值。[交接代码](https://github.com/ayyy7128/Mu-XringO1/blob/f78cd0e96519a599ee89d1ab2446c45d2c2d318d/Silicon/Xring/O1Pkg/Include/O1DynamicRam.h#L333-L386)与原始测试版头文件摘要相同。即便最终看到 12 GiB，也需要区分重新解析、复用和默认三条路径。该实验没有证明旧记录会跨重启保留，没有修改固件的分配决策。
+
 ## 恰好 3 GiB 为什么还可能放不下
 
 [一次 XNU 构建](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52652010688)的最低虚拟地址为 `0xfffffff007004000`。DarwinBoot 先把描述符起点向上对齐到 32 MiB，再加上该地址的低 25 位 `0x1004000`，也就是 16 MiB 加 16 KiB。

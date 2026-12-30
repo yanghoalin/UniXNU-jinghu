@@ -18,10 +18,15 @@ HEADER = "46ec3d2471bb413e69e8efb176585ae523a9cb552d597b4b6dc1009f1c75f319"
 GIB = 1 << 30
 
 
-def compile_adapter(out):
+def pinned_header():
     verify(MU, pins()[MU.name]["commit"])
     raw = (INCLUDE / "O1DynamicRam.h").read_bytes()
     require(sha256(raw).hexdigest() == HEADER, "Unexpected O1 parser header or line endings")
+    return raw.decode("utf8")
+
+
+def compile_adapter(out):
+    pinned_header()
     exe = out / "ram_adapter.exe"
     execute([*STRICT, "-std=c11", "-I", INCLUDE, ROOT / "tests/ram_adapter.c", "-o", exe])
     return exe
@@ -84,6 +89,8 @@ def read(exe, dtb, bank_gib, end):
 
 
 def run(out, stock=None):
+    from .ram_publish import replay
+
     exe = compile_adapter(out)
     results = {}
     for name, bank, end, reserved in cases():
@@ -97,6 +104,7 @@ def run(out, stock=None):
         "live_map_verified": False,
         "parser_sha256": HEADER,
         "synthetic": results,
+        "handoff_model": replay(out, INCLUDE, pinned_header()),
         "stock_o80": read(exe, stock, 4, 0x1FFFFE000) if stock is not None else None,
     }
 
