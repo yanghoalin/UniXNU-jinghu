@@ -78,6 +78,7 @@ def verify(args):
         allocation,
         board,
         display,
+        firmware_events,
         integration,
         loader,
         native,
@@ -105,6 +106,7 @@ def verify(args):
     data["darwinboot"] = loader.validate("gcc", profile, fdt, OUT)
     data["allocation"] = allocation.replay(OUT, profile)
     data["display"] = display.run(OUT)
+    data["firmware_events"] = firmware_events.run(OUT)
     data["storage"] = storage.run(OUT)
     data["thp"] = thp.run(OUT)
     folder = None

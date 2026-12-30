@@ -7,7 +7,11 @@ permissions:
 
 jobs:
   host:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -42,9 +46,15 @@ jobs:
           python3 -m tools.ram_review
       - name: Replay O80 frames with the pinned color table
         run: |
-          git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer
+          uname -m
+          git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer drivers/DarwinBoot
           cd device
           python3 -m tools.frame_stage
+      - name: Replay Mu event delivery, display shutdown and DarwinBoot retries
+        working-directory: device
+        run: |
+          python3 -c 'from tools.sources import fetch_source, pins; fetch_source("edk2", pins()["edk2"])'
+          python3 -m tools.firmware_events
       - name: Exercise the pinned read-only UFS request code in memory
         working-directory: device
         run: |

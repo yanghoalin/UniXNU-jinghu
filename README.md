@@ -10,6 +10,8 @@
 
 ## 用一个实验开始
 
+已有源码的开发者可以运行 `python -m tools.firmware_events`，复核[定时刷新、退出通知和内存表重试](docs/firmware-events.md)。
+
 想和其他 Ultra 项目一起复核时，先看[同一份输入在三个项目里的结果](docs/peers.md)。我们实际编译了 WHR 的 O80 内存与显示代码、PaeoniaOS 的触控参考解码器，并与本项目交叉测试。全部使用合成数据。
 
 如果你有另一种容量的 Ultra，欢迎先做 [12 GB 与 16 GB 内存对照](docs/ram-sample.md)。基础报告只需 Python 和安卓能读到的几个数值。支持跳过未开放的字段，不要求解锁、Root 或传原始文件。

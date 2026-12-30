@@ -27,15 +27,21 @@ struct Scenario {
     bool cancel = false;
     bool extra = false;
     int calls = 0;
+    int workers = JH_BANDS;
 };
 
 static int run(void *ctx, jh_job *job) {
     Scenario &s = *static_cast<Scenario *>(ctx);
     ++s.calls;
     std::thread threads[JH_BANDS];
-    for (int i = JH_BANDS - 1; i >= 0; --i)
-        if (i != s.omit)
-            threads[i] = std::thread([=]() { assert(jh_render_band(job, i)); });
+    const int skip = s.omit, workers = s.workers;
+    assert(workers == 2 || workers == JH_BANDS);
+    for (int worker = 0; worker < workers; ++worker)
+        threads[worker] = std::thread([=]() {
+            for (int i = JH_BANDS - 1 - worker; i >= 0; i -= workers)
+                if (i != skip)
+                    assert(jh_render_band(job, i));
+        });
     for (auto &t : threads)
         if (t.joinable())
             t.join();
@@ -93,6 +99,17 @@ static void check(unsigned w, unsigned h, size_t stride) {
     assert(!jh_stage_frame(&r, run, &duplicate));
     assert(!jh_stage_frame(&r, run, &cancelled));
     assert(!jh_stage_frame(&r, run, &extra));
+    Scenario pair{screen};
+    pair.workers = 2;
+    for (int omit = 0; omit < JH_BANDS; ++omit) {
+        pair.omit = omit;
+        assert(!jh_stage_frame(&r, run, &pair));
+    }
+    pair.omit = -1;
+    std::fill(stage.begin(), stage.end(), guard);
+    assert(jh_stage_frame(&r, run, &pair) && screen == expected);
+    std::fill(screen.begin(), screen.end(), guard);
+    std::fill(stage.begin(), stage.end(), guard);
     assert(jh_stage_frame(&r, run, &success) && success.calls == 1);
     assert(screen == expected && stage[0] == guard && stage[1] == guard);
     for (unsigned y = 0; y < h; ++y)
@@ -121,5 +138,5 @@ int main() {
     assert(!jh_render_band(nullptr, 0));
     check(3200, 2136, 3200 * 4);
     check(2136, 3200, 2144 * 4);
-    std::puts("PASS 65536 encoded channel values, four independent workers");
+    std::puts("PASS 65536 encoded channel values, 2 and 4 workers, four bands");
 }

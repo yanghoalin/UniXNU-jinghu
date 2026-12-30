@@ -17,6 +17,8 @@
 
 ## 与 7S Pro 对照
 
+按 [7S Pro 的双线程用例](https://github.com/a573364948/violin-macos-8gb/commit/1dd1a1e62020e23905184e6e6479b27072523a4e)增加第二种调度。两名工作线程交错处理四段，或四名线程分别处理一段。两种方式分别清空暂存区后逐字节比较整帧，并逐段模拟缺失。这里没有测量真实系统调度延迟。
+
 [对照代码](../tests/stage_test.cpp)支持可选的 `JH_COMPARE_STAGE6B`。将上述固定提交的 `experiments/stage6b` 放在仓库外，保留许可。用同一个纯 C 目标文件和 C++20 编译测试程序。在项目根目录运行以下命令，`PEER` 指向该目录。
 
 ```sh

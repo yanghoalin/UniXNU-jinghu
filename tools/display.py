@@ -11,7 +11,7 @@ MU = REPOS / "Mu-XringO1"
 GOP = MU / "Silicon/Xring/O1Pkg/Drivers/O1GopDxe/O1GopDxe.c"
 
 
-def run(out):
+def stage_callbacks(out):
     module = GOP.read_text(encoding="utf-8")
 
     def section(start, end):
@@ -33,6 +33,11 @@ def run(out):
         "Expected an exit callback",
     )
     (out / "o1_callbacks.h").write_text(definitions + "\n" + callbacks, encoding="utf-8")
+    return int(timer.group(1))
+
+
+def run(out):
+    timer = stage_callbacks(out)
     message = build_run(
         out,
         "gop_test",
@@ -43,7 +48,7 @@ def run(out):
     require(message.startswith("PASS "), "Display handoff replay")
     return {
         "staging": frame_stage.run(out),
-        "timer_100ns": int(timer.group(1)),
+        "timer_100ns": timer,
         "test": message,
         "refresh_after_exit": "not provided by the tested firmware timer",
         "physical_refresh_verified": False,
