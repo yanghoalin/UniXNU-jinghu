@@ -18,7 +18,6 @@ SILICON = "Silicon/Xring/O1Pkg"
 SILICIUM = "e97f9b034687e383eb9404bf27517bfb4445e5ec"
 UPSTREAM = "https://github.com/Project-Silicium/Mu-Silicium.git"
 PROJECT_MODULES = (
-    "Common/Mu",
     "Common/Mu_OEM_Sample",
     "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl",
 )
@@ -32,16 +31,24 @@ BASE_MODULES = (
 )
 
 
-def basecore(work):
-    """Select the same unmodified Mu revision as the independent loader build."""
-    board_revision = module(work, "Mu_Basecore", True)
-    source = sources.pins()["edk2"]
-    base = work / "Mu_Basecore"
-    if board_revision != source["commit"]:
-        git(base, "fetch", "--no-tags", "--depth=1", source["git"], source["commit"])
-        git(base, "checkout", "--quiet", "--detach", source["commit"])
-    verify(base, source["commit"])
-    return {"silicium_original_basecore": board_revision, "Mu_Basecore": source["commit"]}
+def platform_packages(work):
+    """Match the loader's Mu base and the platform-state enum it provides."""
+    pins = {
+        "Mu_Basecore": sources.pins()["edk2"]["commit"],
+        # Parent of e9bae89, whose only delta adds mode 8-10 color bars.
+        "Common/Mu": "f136bcd13379f865cae45ab89a4f511aa979e1e3",
+    }
+    versions = {}
+    for name, commit in pins.items():
+        original = module(work, name, True)
+        folder = work / name
+        if original != commit:
+            git(folder, "fetch", "--no-tags", "--depth=1", "origin", commit)
+            git(folder, "checkout", "--quiet", "--detach", commit)
+        verify(folder, commit)
+        versions["silicium_original/" + name] = original
+        versions[name] = commit
+    return versions
 
 
 def bind_platform(work):
@@ -119,7 +126,7 @@ def stage(work):
     git(work, "checkout", "--quiet", "--detach", SILICIUM)
     verify(work, SILICIUM)
     versions["silicium"] = SILICIUM
-    versions.update(basecore(work))
+    versions.update(platform_packages(work))
     for name in PROJECT_MODULES:
         versions[name] = module(work, name, True)
     for name in BASE_MODULES:
