@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/board-uefi.yml'
       - 'firmware/edk/board_*.py'
+      - 'firmware/edk/ReadOnlyTime/**'
+      - 'tests/time_test.c'
       - 'firmware/edk/inputs.py'
       - 'firmware/edk/pair.py'
       - 'firmware/edk/volume.py'
@@ -37,6 +39,11 @@ jobs:
           python3 -m unittest discover -s tests -p test_board_uefi.py
           mkdir -p build
           python3 -m firmware.edk.board_source --stage build/mu | tee build/board-sources.json
+          base=build/mu/Mu_Basecore
+          gcc -std=gnu11 -Wall -Wextra -Werror -O2 -fshort-wchar \
+            -I "$base/MdePkg/Include" -I "$base/MdePkg/Include/X64" -I "$base/MdeModulePkg/Include" \
+            firmware/edk/ReadOnlyTime/ReadOnlyTime.c tests/time_test.c -o build/time-test
+          build/time-test
       - name: Install ARM64 cross tools
         run: |
           sudo apt-get update -qq

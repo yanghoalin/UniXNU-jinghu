@@ -69,6 +69,15 @@ def bind_platform(work):
     for phase, libraries in PHASES.items():
         lines.append(f"[{phase}]")
         lines.extend(f"  {name}|{provider}" for name, provider in libraries.items())
+    # Only pre-OS consumers read through the EFI table. RealTimeClockRuntimeDxe
+    # still provides that table via the original VirtualRealTimeClockLib.
+    rtc = platform / "Library/ReadOnlyTime"
+    rtc.mkdir()
+    for name in ("ReadOnlyTime.c", "ReadOnlyTime.inf"):
+        shutil.copy2(Path(__file__).with_name("ReadOnlyTime") / name, rtc)
+    for module_type in ("DXE_DRIVER", "UEFI_DRIVER", "UEFI_APPLICATION"):
+        lines.append(f"[LibraryClasses.common.{module_type}]")
+        lines.append("  RealTimeClockLib|jinghuPkg/Library/ReadOnlyTime/ReadOnlyTime.inf")
     lines.extend(("[Components]", "  " + COLLECTOR, ""))
     dsc.write_text(
         dsc.read_text(encoding="utf8") + "\n" + "\n".join(lines), encoding="utf8", newline="\n"
