@@ -19,6 +19,8 @@
 
 [第二次完整构建](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52652010688)复现了文件长度和线程入口，二进制摘要不同，尚未定位差异。DarwinBoot 的布局代码使用实际映像跨度和 15,672 字节的设备树，将内核、参数与设备树放入 3 GiB 合成窗口。起始偏移为 `0x1004000`，共用 27,115,520 字节。没有为真实硬件分配内存，也未放入系统卷或扩展。
 
+[第三次构建](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52668542436)用同次链接的实际文件跑通了 [DarwinBoot 复制代码](../tests/kernel_copy.c)。10 个段复制了 25,937,416 字节，映像跨度内其余 1,145,336 字节按预期清零。加入参数页、设备树和对齐空间后，共比对 27,115,520 字节。合成入口 `0x11153a490` 对应的四字节与原文件完全相同。没有调用固件分配器或执行入口。
+
 ## 板级固件
 
 1. [独立卷](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52539455859)首先验证了引导程序及 DarwinBoot 的文件类型、入口与协议编号。
@@ -26,6 +28,33 @@
 3. [板级工作流](../.github/workflows/board-uefi.yml)启动于全新构建目录，只处理固件容器和内部模块，未调用 Android 镜像打包程序。各阶段产物不可混用。
 
 后续还对齐了 Mu Plus 的图形状态枚举。固定版接口要求 USB 控制器类型作为首个参数，板级源文件在它前面多传了一个数值。仅对固定摘要的构建副本移除此项。实际整板结果以[构建日志](https://github.com/yanghoalin/UniXNU-jinghu/actions/workflows/board-uefi.yml)为准。
+
+### 两次整板读回
+
+[首次生成固件](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52654379435)时，检查程序未处理 `GenSec` 在内层卷前插入的对齐段。修正后只接受长度与卷头对齐要求相符、内容全零的单个填充段。解压所得卷仍须与 `FVMAIN.Fv` 逐字节一致。没有改动打包规则。
+
+| 公开记录 | 读回结果 |
+|---|---|
+| [388bf7e](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52667874584) | 主卷 47 个文件。UniXNU、DarwinBoot、O1FdtDxe、O1GopDxe、O1PmicKeyDxe、O1UfsDxe 和 O1AcpiDxe 与各自链接产物逐字节一致 |
+| [4a9dd14](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52670156821) | 新增 DiskIoDxe、PartitionDxe、Fat，累计核对 10 个。早期清单 12 项中，设备树第 11，图形输出第 12 |
+
+两个固件容器均为 4,194,304 字节，解压后的主卷为 5,521,408 字节。第二次外层已用 1,047,864 字节。内外层使用率分别基于不同容量。重复检查的七个模块摘要均相同，整个容器的摘要不同。第二次容器的 SHA-256 为 `cd03dc867119104d0159fa8bf4be65c7e81fbe9b4182009ebfe6495c5f0bb7a3`。
+
+复现时从新目录运行 [Ubuntu 24.04 构建步骤](../.github/workflows/board-uefi.yml)。`ENABLE_MACOS=1` 和 `ENABLE_SECUREBOOT=1` 都是编译选项。`build/board-sources.json` 记录依赖版本，`build/board-result.json` 单列嵌入模块、早期清单和接口。主机侧 `check.py --full` 不生成整板固件。
+
+### 文件卷的边界
+
+[检查代码](../firmware/edk/board_route.py)在 O1UfsDxe、DiskIoDxe、PartitionDxe、Fat、UniXNU 和 DarwinBoot 的 PE 映射节找到对应的协议编号，包括块设备、磁盘和简单文件系统。尚未观察到这些驱动在平板上依次运行，也没有打开真实分区。
+
+[O1UfsDxe](https://github.com/ayyy7128/Mu-XringO1/blob/f78cd0e96519a599ee89d1ab2446c45d2c2d318d/Silicon/Xring/O1Pkg/Drivers/O1UfsDxe/O1UfsDxe.c)固定选择逻辑单元 2，写入请求返回 `EFI_WRITE_PROTECTED`。不能据此把整个固件视为只读。[O1AcpiDxe](https://github.com/ayyy7128/Mu-XringO1/blob/f78cd0e96519a599ee89d1ab2446c45d2c2d318d/Silicon/Xring/O1Pkg/Drivers/O1AcpiDxe/O1AcpiDxe.c#L196-L323)含有打开、创建和写入 `O1USB.LOG` 的逻辑，是否能写入取决于运行时可见的文件卷。本轮仅编译和检查文件。独立的[只读诊断程序](../firmware/probe.c)另行编译。
+
+### 如何分别复核内核和驱动
+
+按[内核准备流程](bringup.md)获取固定版本的源码和工具链。在临时 Mac 上使用 `python3 -u -m tools.native_kernel --link --driver-objects -j 3`。`build/kernel-link.json` 先记录内核及离线复制结果，`build/driver-objects.json` 再记录两个独立目标文件。省略 `--driver-objects` 可只验证内核。
+
+[主机复制测试](../tools/linked_copy.py)使用同一份 Mach-O 和生成的 O80 设备树，提取固定版 DarwinBoot 的解析器、布局函数与实际复制片段，在普通进程的堆缓冲区中运行。只分配用到的前缀。入口处四字节、所有段、清零区、第二版启动参数、设备树和边缘保护字节均单独或整体比对。视频为空，启动文字为合成的 `-v`，没有 EFI 内存分配和内核跳转。
+
+`NativeGOPPresenter.cpp` 和 `XringUfs.cpp` 按同一次编译的 IOKit 参数检查。只比较 ARM64e 架构、部署版本及外部符号名。名称出现不能证明实际链接条件、类布局、设备匹配和运行时行为。两份对象不会写回内核。
 
 ## 仍待验证
 

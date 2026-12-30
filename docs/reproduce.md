@@ -1,6 +1,6 @@
 # 复现主机检查
 
-内核链接、DarwinBoot 解析与独立固件卷在[第二阶段](bringup.md)分开复现。这里的 `--full` 只覆盖主机检查。
+内核链接、DarwinBoot 解析与独立固件卷在[第二阶段](bringup.md)分开复现。完整固件和内核的验收细节见[第三阶段](kernel-results.md)。这里的 `--full` 只覆盖主机检查。
 
 首次运行请先按下文准备依赖。在项目根目录用 PowerShell 运行。下面三条命令各自独立，后一种包含前面的检查。
 
@@ -52,8 +52,11 @@ python -X utf8 check.py --full
 | `tools/sources.py`、`tools/integration.py` | 版本检查、同一系统下的三机型配置比较、预检查 |
 | `tools/ota.py`、`tools/erofs.py`、`tools/stock.py` | 本地更新包片段、只读文件提取、设备树合并 |
 | `tools/board.py`、`tools/loader.py`、`tools/allocation.py` | 测试内存窗口、苹果设备树、DarwinBoot 解析与模拟分配 |
+| `tools/ram_publish.py`、`tools/ram_review.py` | 同一头文件的交接记录、默认值与设备树固定保留区对照 |
+| `tools/linked_copy.py`、`tools/driver_objects.py` | 复制链接产物到主机缓冲区，分别检查启动参数和独立驱动目标文件 |
+| `firmware/edk/board_inspect.py`、`firmware/edk/board_route.py` | 整板固件读回、驱动清单与存储协议编号 |
 | `tools/handoff.py`、`tools/discovery.py`、`tools/display.py` | 固件接口、模拟卷的配置读取、命令模式刷新 |
-| `firmware/` | 固件内存表、设备树和屏幕参数的独立只读诊断代码 |
+| `firmware/probe.c` | 固件内存表、设备树和屏幕参数的独立只读诊断程序 |
 | `drivers/Goodix/`、`tools/goodix.py` | 汇顶信息与报文解析，区分原始帧和坐标帧，不自动选择模式 |
 | `tools/patches.py`、`tools/stage_os.py`、`tools/kernel_logic.py` | 在临时 Git 索引验证补丁并测试选取的处理器和时钟函数 |
 | `tools/native.py`、`tests/`、`tools/cross.py` | 本机回放、边界测试、部分交叉编译 |

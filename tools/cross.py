@@ -3,7 +3,8 @@
 import struct
 
 from . import firmware_objects
-from .compiler import compile_obj, tool
+from .compiler import compile_obj, kernel_target, tool
+from .macho_symbols import read_symbols
 from .sources import REPOS, ROOT
 from .validation import require
 
@@ -29,10 +30,13 @@ def touch(zig, out):
     symbols = set()
     imports = set()
     report = {}
+    target, deployment = kernel_target()
     for name in ["jh_frame", "jh_spi", "jh_info"]:
         src = ROOT / f"drivers/Goodix/{name}.c"
         obj = out / (name + ".arm64e.o")
-        compile_obj(zig, src, "macho", obj, [])
+        compile_obj(zig, src, target, obj, [])
+        names = read_symbols(obj.read_bytes(), 1)
+        require(names.deployment == deployment, f"{name} deployment differs from {target}")
         require(
             struct.unpack_from("<4I", obj.read_bytes()) == (0xFEEDFACF, 0x100000C, 2, 1),
             "Mach-O arm64e",
@@ -53,6 +57,8 @@ def touch(zig, out):
         rows = [s.split("\t") for s in stack.read_text().splitlines()]
         require(rows and all(row[2] == "static" and int(row[1]) < 2048 for row in rows), "Stack bound")
         report[name] = {
+            "target": target,
+            "deployment": list(names.deployment),
             "arm64e_instructions": n,
             "max_function_stack_elf": max(int(row[1]) for row in rows),
         }

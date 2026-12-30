@@ -1,5 +1,7 @@
 # 第二阶段 · 内核和引导模块
 
+后续的整板验收、内核复制和边界说明见[第三阶段](kernel-results.md)。本页保留早期独立构建的复现过程。
+
 2026 年 12 月 29 日。测试目标为国行小米 Pad 7 Ultra，玄戒 O1，12 GB + 512 GB。原厂记录为澎湃 OS 4.0.6.0.XOXCNXM。上游[设备索引](https://github.com/UniXNU/UniXNU/blob/8d507acef18c003e276199af3a72edecf27fa881/devices.toml)收录了本项目。索引、构建结果及真机状态各自独立。
 
 ## 内核

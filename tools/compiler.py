@@ -2,8 +2,10 @@
 
 import os
 import subprocess
+import tomllib
 
-from .sources import ROOT
+from .sources import CORE, ROOT
+from .validation import require
 
 
 def tool(zig, *args):
@@ -19,12 +21,23 @@ def tool(zig, *args):
     )
 
 
-def compile_obj(zig, src, fmt, out, options):
+def kernel_target():
+    profile = tomllib.loads((ROOT / "board.toml").read_text(encoding="utf8"))["board"]["os_profile"]
+    spec = CORE / "profiles/os" / profile / "profile.toml"
+    os_profile = tomllib.loads(spec.read_text(encoding="utf8"))["os"]
+    require(os_profile["target"] == "macosx" and os_profile["arch"] == "arm64e", "Expected O80 kernel")
+    # UniXNU uses macOS KPIs but an iOS-platform kernel deployment.
+    version = os_profile["ios_version"]
+    major, minor = map(int, version.split("."))
+    require(0 < major <= 65535 and 0 <= minor < 256, "Kernel deployment version")
+    return f"arm64e-apple-ios{version}", (2, major << 16 | minor << 8)
+
+
+def compile_obj(zig, src, target, out, options):
     triple = {
-        "macho": "arm64e-apple-macosx27.0.0",
         "elf": "aarch64-unknown-none",
         "coff": "aarch64-unknown-windows-msvc",
-    }[fmt]
+    }.get(target, target)
     tool(
         zig,
         "clang",
