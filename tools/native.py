@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 
-from . import discovery, handoff
+from . import discovery, handoff, ram_review
 from .host import DLOAD, EDK, FDT_UNITS, STRICT, build_run, execute
 from .sources import FDT_DIR, REPOS, ROOT, SOC
 from .validation import require
@@ -83,6 +83,7 @@ def local_tests(out, merged=None):
         "efi_fdt_factory_replay": bool(merged),
         "freestanding_fdt_helpers": True,
         "handoff": handoff.test(out, synthetic, fdt_objects),
+        "ram_review": ram_review.run(out, fdt_objects),
         "file_system": discovery.test(out),
     }
 

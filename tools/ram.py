@@ -27,11 +27,13 @@ def compile_adapter(out):
     return exe
 
 
-def model(bank_gib, reserved):
+def model(bank_gib, reserved, header=""):
     # The two other banks contribute 3 GiB and 1 GiB, respectively.
     size = bank_gib * GIB
     return f"""/dts-v1/;
+{header}
 / {{
+    compatible = "XiaoMi,Xring_o1-o80-pad";
     #address-cells = <2>;
     #size-cells = <2>;
     memory@0 {{

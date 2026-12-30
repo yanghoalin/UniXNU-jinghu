@@ -94,8 +94,17 @@ static EFI_STATUS memory(EFI_SYSTEM_TABLE *s, const void *tree) {
         line(s, "FDT fixed extents incl. initrd", topology.fixed);
         line(s, "FDT dynamic requests", topology.dynamic);
         line(s, "Initrd size from chosen", topology.initrd_bytes);
-        line(s, "3 GiB in EFI run and FDT (dynamic not checked)",
-             w.length >= 0xc0000000ULL && jh_listed(&topology, w.start, 0xc0000000ULL));
+        jh_region prefix = {0};
+        jh_window joint = {0};
+        int bounded = jh_main_prefix(&topology, &prefix);
+        if (bounded && !jh_largest(scratch, len / stride, prefix, &joint))
+            return EFI_COMPROMISED_DATA;
+        line(s, "FDT header reservations", topology.header_reserved);
+        line(s, "Main prefix end (0 if unavailable)", prefix.end);
+        line(s, "EFI and fixed FDT start (zero bias)", joint.start);
+        line(s, "EFI and fixed FDT bytes (zero bias)", joint.length);
+        line(s, "3 GiB in EFI and fixed FDT only (dynamic unresolved)",
+             joint.length >= 0xc0000000ULL && jh_listed(&topology, joint.start, 0xc0000000ULL));
     }
     return EFI_SUCCESS;
 }

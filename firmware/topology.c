@@ -145,3 +145,36 @@ int jh_listed(const jh_topology *info, uint64_t base, uint64_t length) {
     }
     return 0;
 }
+
+int jh_main_prefix(const jh_topology *tree, jh_region *result) {
+    const uint64_t bank = 0x100000000ULL, start = 0x10c000000ULL;
+    const uint64_t guard = 0x2000ULL, minimum = 0x10000000ULL;
+    if (!tree || !result || tree->bank_count > JH_BANKS || tree->fixed > JH_UNAVAILABLE)
+        return 0;
+    uint64_t end = 0;
+    for (size_t i = 0; i < tree->bank_count; i++) {
+        const jh_region r = tree->banks[i];
+        if (r.start != bank)
+            continue;
+        if (end || r.end < bank + 0x40000000ULL || r.end > bank + 0x400000000ULL)
+            return 0;
+        end = r.end - guard;
+    }
+    if (!end)
+        return 0;
+    for (size_t i = 0; i < tree->fixed; i++) {
+        const jh_region r = tree->reserved[i];
+        if (r.start >= r.end)
+            return 0;
+        if (r.end <= start || r.start >= end)
+            continue;
+        if (r.start <= start)
+            return 0;
+        end = r.start;
+    }
+    end &= ~0xfffULL;
+    if (end <= start + minimum || !jh_listed(tree, start, end - start))
+        return 0;
+    *result = (jh_region){start, end, 0};
+    return 1;
+}

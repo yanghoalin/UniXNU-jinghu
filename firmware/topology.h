@@ -13,4 +13,7 @@ int jh_describe(const void *dtb, size_t available, jh_topology *scratch);
 // Checks only the ranges explicitly described by this FDT. It says nothing
 // about placement of dynamic regions or availability from the EFI allocator.
 int jh_listed(const jh_topology *tree, uint64_t start, uint64_t bytes);
+// O80's contiguous main region, bounded by explicit reservations including
+// the FDT reservation table. Unplaced dynamic regions still need separate proof.
+int jh_main_prefix(const jh_topology *tree, jh_region *result);
 #endif

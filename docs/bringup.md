@@ -21,6 +21,8 @@
 
 在 Windows 上从公开分支重新克隆 `1a6fb89`，用已有固定依赖和本机同版本原厂缓存执行 `check.py --full`，通过 41 项测试、18 个芯片公共层程序和 174 个补丁检查。
 
+GitHub 的 ARM 构建机曾多次未能分配。[内核流程](../.github/workflows/native-kernel.yml)现选用[公开仓库的标准 Intel 构建机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。编译目标仍须满足 ARM64e、16 KiB 和 macOS 目标宏三项要求。
+
 ## 固件链
 
 [菜单源码](https://github.com/ayyy7128/Mu-XringO1/tree/f78cd0e96519a599ee89d1ab2446c45d2c2d318d)与第一阶段的内存测试分别固定。菜单的 `ENABLE_MACOS` 默认为 0。应用文件编号与菜单调用匹配。两模块使用相同的加载协议 `0f0a492e-5a6a-49f6-a1bf-743c87ab1cfe`。

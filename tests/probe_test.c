@@ -185,6 +185,9 @@ static void tree_test(const char *path, int factory) {
     dtb[0] ^= 1;
     assert(jh_describe(dtb, n, &out));
     assert(out.bank_count == 3 && out.banks[1].start == 0x100000000ULL);
+    jh_region prefix;
+    assert(jh_main_prefix(&out, &prefix) && prefix.start == 0x10c000000ULL);
+    assert(prefix.end == (factory ? 0x1ffffe000ULL : 0x140000000ULL));
     assert(!jh_listed(&out, 0x24200000, 4096) && !jh_listed(&out, MAX_UINT64 - 1, 8));
     if (factory) {
         assert(out.total == 0x200000000ULL && out.fixed == 26 && out.dynamic == 10 &&
