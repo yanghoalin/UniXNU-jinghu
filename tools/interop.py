@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from . import peer_inputs as peer
 from . import peer_ram, peer_vectors, thp
-from .host import STRICT, build_run
+from .host import SANITIZERS, STRICT, build_run
 from .sources import ROOT
 from .validation import require
 
@@ -46,20 +46,8 @@ def main():
     args = parser.parse_args()
     if args.fetch:
         peer.fetch(peer.PINS)
-    flags = (
-        [
-            "-g",
-            "-O1",
-            "-fno-omit-frame-pointer",
-            "-fsanitize=address,undefined",
-            "-fno-sanitize-recover=all",
-            "-no-pie",
-        ]
-        if args.sanitize
-        else []
-    )
     with TemporaryDirectory() as temp:
-        result = run(Path(temp), flags)
+        result = run(Path(temp), SANITIZERS if args.sanitize else ())
     _, vectors = peer_vectors.inputs()
     require(result["memory"] == vectors, "Measured RAM comparisons differ from exported vectors")
     for line in [*result["display"], *result["touch"]["host"]]:

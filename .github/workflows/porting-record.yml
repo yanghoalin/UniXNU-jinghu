@@ -52,6 +52,7 @@ jobs:
           git -C jinghu-work/repos/UniXNU submodule update --init --depth=1 -- drivers/GopFramebuffer drivers/DarwinBoot drivers/ArmDTPlatform
           cd device
           python3 -m tools.frame_stage
+          python3 -m tools.display_swap --sanitize
       - name: Replay Mu event delivery, display shutdown and DarwinBoot retries
         working-directory: device
         run: |
@@ -61,7 +62,7 @@ jobs:
         working-directory: device
         run: |
           python3 -c 'from tools.sources import SOC, fetch_source, pins; fetch_source(SOC.name, pins()[SOC.name])'
-          python3 -m tools.storage
+          python3 -m tools.storage --sanitize
       - name: Compare synthetic input, display and RAM with pinned Ultra projects
         working-directory: device
         run: |

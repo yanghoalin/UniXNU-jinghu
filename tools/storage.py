@@ -1,11 +1,10 @@
 """Exercise the pinned UFS block request methods against a RAM-only host backend."""
 
 import sys
-from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .host import build_run
+from .host import build_run, pinned_text, region, run_replay
 from .sources import CORE, ROOT, SOC
 from .validation import require
 
@@ -13,24 +12,14 @@ BLOCK_SHA = "ef13fa0e52567104aeb1e10f54b90814005620874c4aa9b720b81999054b98bd"
 PLATFORM_SHA = "9a87dab14cc7a028bc5f692ceb1368b2ebe584de902f383f16b201f76cec66ac"
 
 
-def region(src, begin, end):
-    require(src.count(begin) == 1 and src.count(end) == 1, f"Ambiguous UFS method: {begin}")
-    start = src.index(begin)
-    return src[start : src.index(end, start)]
-
-
 def extract(folder):
-    platform = (CORE / "drivers/ArmDTPlatform/ArmDTPlatform.cpp").read_bytes().replace(b"\r\n", b"\n")
-    require(sha256(platform).hexdigest() == PLATFORM_SHA, "Unreviewed ArmDTPlatform version")
     nubs = region(
-        platform.decode("utf8"),
+        pinned_text(CORE / "drivers/ArmDTPlatform/ArmDTPlatform.cpp", PLATFORM_SHA),
         "bool ArmDTPlatform::createDeviceNubs (",
         "static void platformStageReset (",
     )
     (folder / "armdt_nubs.inc").write_text(nubs, encoding="utf8")
-    raw = (SOC / "drivers/XringUfs/XringUfsBlock.cpp").read_bytes().replace(b"\r\n", b"\n")
-    require(sha256(raw).hexdigest() == BLOCK_SHA, "Unreviewed XringUfsBlock.cpp version")
-    src = raw.decode("utf8")
+    src = pinned_text(SOC / "drivers/XringUfs/XringUfsBlock.cpp", BLOCK_SHA)
     parts = {
         "lookup": "namespace {\n"
         + region(src, "bool lookupUfshcCtrlRegion(", "class XringUfsBlock final :"),
@@ -47,11 +36,11 @@ def extract(folder):
         (folder / f"ufs_{key}.inc").write_text(part, encoding="utf8")
 
 
-def run(out):
+def run(out, flags=()):
     from .storage_tree import prepare
 
     cxx = "clang++" if sys.platform == "darwin" else "g++"
-    compiler = [cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror"]
+    compiler = [cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", *flags]
     with TemporaryDirectory(dir=out) as temp:
         folder = Path(temp)
         extract(folder)
@@ -85,5 +74,4 @@ def run(out):
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory() as temp:
-        print(run(Path(temp))["host"])
+    run_replay(__doc__, run)
