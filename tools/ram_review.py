@@ -6,8 +6,8 @@ import tempfile
 from pathlib import Path
 
 from . import ram
-from .host import STRICT, execute
-from .sources import FDT_DIR, ROOT
+from .host import execute
+from .ram_topology import compile_checker, stock_summary
 from .validation import require
 
 MAIN = 0x10C000000
@@ -40,13 +40,8 @@ def layouts():
 
 
 def run(out, objects=None):
-    """Use pinned objects for the full suite, or the system libfdt for the small Linux command."""
     mu = ram.compile_adapter(out)
-    checker = out / "prefix_check.exe"
-    fw = ROOT / "firmware"
-    flags = ["-I", FDT_DIR] if objects else []
-    inputs = [ROOT / "tests/prefix_check.c", fw / "topology.c"]
-    execute([*STRICT, "-std=gnu11", "-I", fw, *flags, *inputs, *(objects or ["-lfdt"]), "-o", checker])
+    checker = compile_checker(out, objects)
     observed = {}
     for name, reserved, header, expected_mu, expected_prefix, counts in layouts():
         dtb = out / f"prefix-{name}.dtb"
@@ -59,6 +54,12 @@ def run(out, objects=None):
         original = ram.read(mu, dtb, 8, expected_mu)
         end, *totals = map(int, execute([checker, dtb]).split())
         require(tuple(totals) == counts, f"{name}: fixed/header/dynamic counts {totals}")
+        summary = stock_summary(checker, dtb)
+        require(summary["bank_bytes"] == [3 << 30, 8 << 30, 1 << 30], f"{name}: unexpected banks")
+        require(
+            tuple(summary[k] for k in ("fixed", "header_subset", "dynamic")) == counts,
+            f"{name}: inconsistent sample counts",
+        )
         require(end == expected_prefix and end <= expected_mu, f"{name}: unexpected prefix {end:#x}")
         observed[name] = {
             "mu_end": original["end_exclusive"],

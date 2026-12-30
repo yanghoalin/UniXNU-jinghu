@@ -1,0 +1,18 @@
+{
+  "format": "jinghu-ram-v1",
+  "sku": "12+512",
+  "build": "OS4.0.6.0.XOXCNXM",
+  "memtotal_kib": 11837944,
+  "page_bytes": 4096,
+  "android_reg_bytes": null,
+  "factory": {
+    "bank_bytes": [
+      3221225472,
+      4294967296,
+      1073741824
+    ],
+    "fixed": 26,
+    "header_subset": 0,
+    "dynamic": 10
+  }
+}
