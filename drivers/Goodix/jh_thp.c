@@ -3,6 +3,7 @@
 // cross-checked with jinghu-linux and the PaeoniaOS port (see docs/thp.md).
 #include "jh_thp.h"
 #include "jh_internal.h"
+#include "jh_tlv.h"
 
 enum {
     SCREEN_X = JH_Y_COUNT / JH_SCALE - 1, SCREEN_Y = JH_X_COUNT / JH_SCALE - 1,
@@ -178,13 +179,7 @@ static void track(jh_thp *s, const peak *points, unsigned n, jh_frame *out) {
     }
 }
 
-jh_status jh_thp_feed(jh_thp *s, jh_view payload, jh_frame *out) {
-    if (!s || !out || s->calibrated > JH_CALIBRATION) return JH_BAD_ARGUMENT;
-    size_t length = 0;
-    jh_status status = jh_thp_length(payload.data, payload.size, &length);
-    if (status != JH_OK) return status;
-    if (payload.size != length || length < JH_MATRIX_END) return JH_LENGTH;
-    const uint8_t *matrix = payload.data + JH_MATRIX;
+static jh_status consume_matrix(jh_thp *s, const uint8_t *matrix, jh_frame *out) {
     *out = (jh_frame){.kind = JH_FINGERS};
     if (s->calibrated < JH_CALIBRATION) {
         calibrate(s, matrix);
@@ -206,4 +201,28 @@ jh_status jh_thp_feed(jh_thp *s, jh_view payload, jh_frame *out) {
     }
     track(s, points, count, out);
     return JH_OK;
+}
+
+static jh_status checked_frame(jh_thp *s, jh_view payload, jh_frame *out) {
+    if (!s || !out || s->calibrated > JH_CALIBRATION) return JH_BAD_ARGUMENT;
+    size_t length = 0;
+    jh_status status = jh_thp_length(payload.data, payload.size, &length);
+    if (status != JH_OK) return status;
+    return length == payload.size ? JH_OK : JH_LENGTH;
+}
+
+jh_status jh_thp_feed(jh_thp *s, jh_view payload, jh_frame *out) {
+    jh_status status = checked_frame(s, payload, out);
+    if (status != JH_OK) return status;
+    if (payload.size < JH_MATRIX_END) return JH_LENGTH;
+    return consume_matrix(s, payload.data + JH_MATRIX, out);
+}
+
+jh_status jh_thp_feed_tlv(jh_thp *s, jh_view payload, jh_frame *out) {
+    jh_status status = checked_frame(s, payload, out);
+    if (status != JH_OK) return status;
+    const uint8_t *matrix = NULL;
+    status = jh_mutual_matrix(payload, &matrix);
+    if (status != JH_OK) return status;
+    return consume_matrix(s, matrix, out);
 }

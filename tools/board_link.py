@@ -21,7 +21,6 @@ TOUCH = b"_native_touch_probe"
 KICK = b"_jinghu_dvfs_touch_kick"
 PERF = "ed34d1821410d4c2613beb9620f61668dcc1347868ef72443b808ffcfe024bcc"
 DRIVER = "1d4021112442251b7ac1ae3570826ed038bd211e03305c21b2ff1a536a644e8a"
-TOUCH_CORE = "71e3fafcbf529312db1556ae1bd738d87bd66ff1845e6d70b157dc2578aee121"
 PROBE = "a6ba9872169de8cf7feb2d8ef645b0fd992bc1c1d3b99876982882f212faf1f5"
 LID = "ac6724dfe1c7b280fa59cb749b72d24671df3df791faae8291a189dc151f51c9"
 
@@ -32,7 +31,7 @@ def samples(folder):
     for name, digest in [
         ("JinghuDisplay/JinghuDisplayPerf.cpp", PERF),
         ("JinghuTouch/JinghuGoodixTouch.cpp", DRIVER),
-        ("JinghuTouch/JinghuGoodixCore.h", TOUCH_CORE),
+        ("JinghuTouch/JinghuGoodixCore.h", boot140.TOUCH_CORE),
     ]:
         (folder / Path(name).name).write_bytes(boot140.source(f"drivers/{name}", digest))
     return {

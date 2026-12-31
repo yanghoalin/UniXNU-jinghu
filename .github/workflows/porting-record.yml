@@ -68,6 +68,9 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_partition_fixture.py
           python3 -m tools.boot140_storage --fetch --sanitize
+      - name: Compare full Goodix records with the Boot 140 memory bus
+        working-directory: device
+        run: python3 -m tools.boot140_touch --sanitize
       - name: Compare synthetic input, display and RAM with pinned Ultra projects
         working-directory: device
         run: |

@@ -17,8 +17,9 @@ class StoragePairTests(unittest.TestCase):
             [src.stem for src, _ in STORAGE.sources[-2:]], ["IOBlockStorageDevice", "XringUfsBlock"]
         )
         self.assertNotEqual(STORAGE.path, IO.path)
-        self.assertEqual(len(set(STORAGE.anchors)), 20)
-        self.assertEqual(len(set(INTEROP.anchors)), 23)
+        self.assertEqual(len(set(STORAGE.anchors)), 21)
+        self.assertEqual(len(set(INTEROP.anchors)), 24)
+        self.assertIn("_jh_thp_feed_tlv", INTEROP.anchors)
         self.assertIn("_jh_ufs_bind", INTEROP.anchors)
         self.assertNotIn("_jh_ufs_bind", STORAGE.anchors)
         self.assertEqual(INTEROP.sources[: len(STORAGE.sources)], STORAGE.sources)
@@ -77,7 +78,7 @@ class DriverObjects(unittest.TestCase):
             with self.assertRaises(RuntimeError), link_options(Path("build/tree"), IO):
                 flags = env[LINK_ENV].split()
                 self.assertEqual(flags[1:], [f"-Wl,-u,{s}" for s in IO.anchors])
-                self.assertEqual(len(set(IO.anchors)), 16)
+                self.assertEqual(len(set(IO.anchors)), 17)
                 raise RuntimeError("build failed")
             self.assertNotIn(LINK_ENV, env)
             with self.assertRaises(ValueError), link_options(Path("bad path"), IO):

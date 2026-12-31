@@ -33,6 +33,9 @@ typedef struct {
 // Rejected packets change neither the decoder nor the caller's output.
 void jh_thp_reset(jh_thp *state);
 jh_status jh_thp_feed(jh_thp *state, jh_view payload, jh_frame *out);
+// Full O80 TLV records must be selected independently of the legacy fixed offset.
+// For pen-only payloads return JH_UNSUPPORTED without emitting a finger release.
+jh_status jh_thp_feed_tlv(jh_thp *state, jh_view payload, jh_frame *out);
 
 #ifdef __cplusplus
 }

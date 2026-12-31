@@ -10,6 +10,7 @@ NAME = "ayyy7128-UniXNU-jinghu"
 REVISION = "ca403ec3a7b808e993f474332539dc1958875a9a"
 SPEC = {"git": "https://github.com/ayyy7128/UniXNU-jinghu.git", "commit": REVISION}
 PEER = REPOS / NAME
+TOUCH_CORE = "71e3fafcbf529312db1556ae1bd738d87bd66ff1845e6d70b157dc2578aee121"
 
 
 def prepare(fetch=False):
