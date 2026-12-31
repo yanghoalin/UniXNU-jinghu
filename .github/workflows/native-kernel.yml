@@ -12,6 +12,10 @@ on:
       - 'tests/kernel_copy.c'
       - 'tests/test_linked_copy.py'
       - 'tools/driver_objects.py'
+      - 'tools/boot140.py'
+      - 'tools/display_abi.py'
+      - 'tools/board_link.py'
+      - 'tests/test_board_link.py'
       - 'tools/storage_init.py'
       - 'tools/init_map.py'
       - 'tests/test_storage_init.py'
@@ -83,22 +87,24 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_native_kernel.py
           python3 -m unittest discover -s tests -p test_driver_objects.py
+          python3 -m unittest discover -s tests -p test_board_link.py
           python3 -m unittest discover -s tests -p test_storage_init.py
           python3 tools/sources.py --kernel-only
           python3 -m unittest discover -s tests -p test_linked_copy.py
           python3 -m unittest discover -s tests -p test_storage_init.py
           python3 -m tools.peer_inputs --ultra-only
+          python3 -m tools.display_abi --fetch
           python3 -m tools.native_kernel --link-interop
       - name: Build and inspect the native ARM64e executable
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 -u -m tools.native_kernel --link --link-interop --driver-objects -j 3
+          python3 -u -m tools.native_kernel --link --link-interop --driver-objects --board-link -j 3
           echo '### Diagnostic XNU link with storage classes, Goodix THP and O80Blit' >> "$GITHUB_STEP_SUMMARY"
           echo 'Class registration and constructor order are not validated for boot.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No extensions prelinked. No image, device access or boot test.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/kernel-link.json >> "$GITHUB_STEP_SUMMARY"
-          echo '### Additional symbol comparison only. No driver execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Additional objects and relocatable board comparison only. No driver execution.' >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' build/driver-objects.json >> "$GITHUB_STEP_SUMMARY"
       - name: Record static storage class symbols without loading the kernel
         if: success() || failure()

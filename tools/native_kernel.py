@@ -290,12 +290,15 @@ def main():
         action="store_true",
         help="Also compile isolated I/O objects and compare imports",
     )
+    parser.add_argument("--board-link", action="store_true", help="Relocatable O80 display and touch comparison")
     parser.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1))
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("jobs must be positive")
     if args.driver_objects and not args.link:
         parser.error("--driver-objects requires --link")
+    if args.board_link and not args.driver_objects:
+        parser.error("--board-link requires --driver-objects")
     OUT.mkdir(exist_ok=True)
     mode = "link" if args.link else "plan"
     report = OUT / f"kernel-{mode}.json"
@@ -328,6 +331,10 @@ def main():
         record = native.parent / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
         with cli.toolchain.environment(ctx):
             inspection = audit(ctx.tree, native, record, OUT)
+            if args.board_link:
+                from .board_link import inspect_board
+
+                inspection["board_link"] = inspect_board(ctx.tree, native, record)
         require(inspection["kernel_sha256"] == result["kernel"]["sha256"], "Kernel changed during audit")
         io_report.write_text(json.dumps(inspection, indent=2) + "\n", encoding="utf8")
         print("Independent I/O objects:", json.dumps(inspection), flush=True)
