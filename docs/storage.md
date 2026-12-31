@@ -67,3 +67,19 @@
 - 模拟请求 17 块时，让第二次读失败，或让第二次缓冲区复制返回零。两种情况都只在释放锁后回调一次，分别报告输入输出错误或复制不足，已完成 65,536 字节。函数本身仍返回已接受。只看函数返回值会误判为整次读取成功。
 
 块设备的实际匹配还需要核对父类接口、初始化时序、提供服务的设备节点和卷路径。这里只用合成容量与合成的就绪状态，没有访问实际分区。
+
+## 用 28 KiB 合成输入复核 Boot 140 的分区测试
+
+[ayyy7128 的测试](https://github.com/ayyy7128/UniXNU-jinghu/blob/ca403ec3a7b808e993f474332539dc1958875a9a/drivers/XringUfs/test_jinghu_shng_partition.c)原本需要一份盘头和一份备份表头。我们用[独立的 Python 脚本](../tools/partition_fixture.py)按其断言生成 24 KiB 和 4 KiB 两个临时文件。只填四个合成表项，标识符全部自造，零号扇区留空。原测试硬编码了 `LIVE` 字样，本项目丢弃该提示，明确报告为合成输入。文件不能用于恢复分区表。
+
+只复现原断言时，可以单独取走脚本。下面的两个参数分别指向 Boot 140 和 [O1 公共层](https://github.com/liang1228/UniXNU-xring-o1-common/tree/42939304126d8d211d0a5f234c2f0ec7cd6487be)的源码根目录。需要 Python 3.11 和 GCC。
+
+```sh
+python tools/partition_fixture.py --device ../jinghu-work/repos/ayyy7128-UniXNU-jinghu --common ../jinghu-work/repos/UniXNU-xring-o1-common
+```
+
+使用 `python -m tools.boot140_storage --fetch` 可获取固定版，校验四个文件并追加 [16 组合成对照](../tools/boot140_storage.py)。Linux 下可加 `--sanitize`。所有测试仅读写临时文件和内存，不接受磁盘路径。
+
+- [原选择器](https://github.com/ayyy7128/UniXNU-jinghu/blob/ca403ec3a7b808e993f474332539dc1958875a9a/drivers/XringUfs/JinghuShngPartition.h)先找名为 `unixnu` 的分区，再找 `linux`，最后尝试用户分区后的空闲空间。测试独立核对区域选择、EFI 分区识别和备份头校验。一个结果通过不代表另两项通过。这里没有备份表项数组，不能证明其内容完好。
+- 在 7 组能选出给定数据区且备份头通过的样本中，将 17 GiB 的合成系统区、4 MiB 缓冲、64 GiB 数据区和尾部预留分开。每组检查 35 个位置与长度组合的读写地址转换。写入一律拒绝，零长度返回参数错误，其余返回只读错误。没有向控制器发出指令。
+- 该基线假设已经有专用空间。测试只复现作者的数字条件，不能推出另一台 512 GB 平板的分区位置、内容或可用容量。当前项目依旧不在默认设备树中发布存储节点。

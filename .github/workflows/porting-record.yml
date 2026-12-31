@@ -63,6 +63,11 @@ jobs:
         run: |
           python3 -c 'from tools.sources import SOC, fetch_source, pins; fetch_source(SOC.name, pins()[SOC.name])'
           python3 -m tools.storage --sanitize
+      - name: Check Boot 140 partitions using generated data only
+        working-directory: device
+        run: |
+          python3 -m unittest discover -s tests -p test_partition_fixture.py
+          python3 -m tools.boot140_storage --fetch --sanitize
       - name: Compare synthetic input, display and RAM with pinned Ultra projects
         working-directory: device
         run: |

@@ -8,6 +8,8 @@
 |---|---|
 | [UniXNU](https://github.com/UniXNU/UniXNU) 及其子模块 | 解析板级配置、设备树、启动程序和补丁序列 |
 | [玄戒 O1 公共层](https://github.com/liang1228/UniXNU-xring-o1-common) | 处理器实现、外设公共逻辑及主机测试 |
+| [ayyy7128 的 Ultra 项目](https://github.com/ayyy7128/UniXNU-jinghu/blob/ca403ec3a7b808e993f474332539dc1958875a9a/LICENSE) | Boot 140 的显示补丁、刷新与触控源码、分区头文件和原测试按固定版本获取。仓库许可为 BSD-2-Clause-Patent，逐文件许可仍按原声明。这里不分发其二进制或设备数据 |
+| [sheng 的显示接口描述](https://github.com/UniXNU/UniXNU-sheng/blob/57c106525f340cb869d4f6f98501bc7a1fcbc054/scripts/legacy-display-26C5035r.json) | 原生成器只运行到头文件写入为止。生成件在临时目录使用，不纳入本项目的 MIT 源码 |
 | [Mu-XringO1](https://github.com/ayyy7128/Mu-XringO1)、[Project Mu](https://github.com/microsoft/mu_basecore) 与 [libfdt](https://github.com/devicetree-org/pylibfdt) | 固件接口、内存模型、显示与设备树解析。测试通过头文件引用 O1DynamicRam.h，其原许可为 BSD-2-Clause-Patent |
 | [sheng](https://github.com/UniXNU/UniXNU-sheng)、[violin](https://github.com/liang1228/UniXNU-violin) 和 [uefi-violin](https://github.com/liang1228/uefi-violin) | 同系统配置、补丁与交接协议的对照 |
 | [XNU](https://github.com/apple-oss-distributions/xnu)、相关开源组件与 [corecrypto-2023](https://github.com/ONLYA/corecrypto-2023) | 仅作本地输入，按各仓库和源文件的许可使用。构建目录可含上游源码片段和生成的补丁 |
