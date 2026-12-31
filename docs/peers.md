@@ -1,11 +1,12 @@
-# 三个项目如何用同一组样本复核 Ultra
+# 多个项目如何用同一组样本复核 Ultra
 
-2026 年 12 月 30 日核对。在 jinghu 上，公开的存储与显示源码可以脱离具体系统版本测试。还没有在这台 Ultra 上启动 XNU。所有数字均来自电脑里的合成输入。
+2026 年 12 月 31 日核对。[同机型 Boot 140](boot140.md) 已公开。下文给出可复现的主机测试和对方的自述。我们没有在本机启动 XNU。
 
 ## 对照来源
 
 | 项目 | 这次用到的材料 | 可以共同验证的问题 |
 |---|---|---|
+| [ayyy7128 / UniXNU-jinghu](https://github.com/ayyy7128/UniXNU-jinghu/blob/ca403ec3a7b808e993f474332539dc1958875a9a/README.md) | 同机型、同系统构建号。复核了 5 份依赖补丁、内核补丁清单、显示与触控代码和分区测试 | [双内存区差异](boot140.md)、[整帧校验](thp.md)、[无真实分区样本的回放](storage.md) |
 | [WHR6666-creater / pad7ultra2macos27.3](https://github.com/WHR6666-creater/pad7ultra2macos27.3/tree/805ef8ca22bd5f60da5438612a958757929d7eb0) | 16 GB 主配置、12 GB 回归、`O80Capacity.c`、`O80Blit.c` | 哪些保留区会使交接记录失效，横竖屏如何只复制变化区域 |
 | [PaeoniaOS 的 Ultra 移植](https://github.com/wfqefwqf/paeoniaos-xiaomi-jinghu-port/tree/29aa8e332a3b753a55ea691ae45366e0c640d3fc/early-bringup/touch-thp) | 基于 [jinghu-linux](https://github.com/ayyy7128/jinghu-linux) 的 GT7997F 触控解码器和重新校准记录 | 相同输入下，整数解码的坐标、按下与抬起时序是否一致 |
 | [7S Pro 8 GB 实验](https://github.com/a573364948/violin-macos-8gb/tree/b9aa3e70b9d19aa767354f6d7cde890fe2406082/experiments/stage6b) | [四段完成后才提交](frame-stage.md)的独立参照 | 转换失败时目标是否保持原状，重叠矩形是否重复写入 |
@@ -13,6 +14,14 @@
 WHR 的[构建记录](https://github.com/WHR6666-creater/pad7ultra2macos27.3/blob/805ef8ca22bd5f60da5438612a958757929d7eb0/docs/bringup.md)面向 `26C62`。本仓库固定 `26C5035r`。两边未互换内核、系统卷、接口文件或扩展。PaeoniaOS 的实机记录属于另一套系统，7S Pro 的桌面记录属于另一款设备。
 
 [wenjinliuu 的 Linux 离线构建记录](https://github.com/wenjinliuu/Xiaomi-Pad-7-Ultra-OS/tree/a52654dd729b2db812ef75081266db1ba7b67425)已封存，可供复建时参考。[Iristar16 的 XRING 研究](https://github.com/Iristar16/UniXNU-XRING/tree/b833af5f92a52ff4ed3e51a0f513171d0ffd82ad)还在分析分散内存布局与早期映射。这里只引用这两份研究，没有导入其代码。
+
+## 7S Pro 的同帧分组转换
+
+[a573364948 的最新回复](https://github.com/yanghoalin/UniXNU-jinghu/issues/1#issuecomment-8247308428)区分了两台设备。作者称 7S Pro 上能进入 Finder，拖窗实验七组中三组满足运动条件，尚无完整验收通过的组。其 16 GB Ultra 仍锁定。后续 [6X 的离屏计时对照](https://github.com/a573364948/violin-macos-8gb/commit/980c9b2a45c6ee64c6fbc59ad91a8ff552026ebf)使用合成记录。
+
+`python -m tools.violin_replay --fetch` 从 [6J 的固定版本](https://github.com/a573364948/violin-macos-8gb/blob/12c1f9c350c2a9bacd199ac9f0bf0e3ae329a84a/ci/blocks6i.hpp)临时读取 6I 算法和三个头文件。没有引入板级驱动。两种横竖屏尺寸、四种图案、三种分组长度共 24 次整帧对照。逐字节检查 BGRA 输出、间隔填充、未对齐输入、保护区和原图。两套转换查表的 65,536 个值也一致。
+
+每组 16 像素完全相同时，横屏每帧计算 427,200 次颜色，竖屏计算 451,200 次。竖屏每行尾部有 8 个像素逐一处理。若每四个像素的最后一个只改透明度最高位，即使最终颜色相同也会逐像素计算。每幅图仍要写出 6,835,200 个像素。该实验衡量计算次数，不能由此推断帧率。它和下文只处理变化区域的策略可以独立测试。
 
 ## 在电脑上复核
 

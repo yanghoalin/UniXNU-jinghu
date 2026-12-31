@@ -71,6 +71,12 @@ jobs:
       - name: Compare full Goodix records with the Boot 140 memory bus
         working-directory: device
         run: python3 -m tools.boot140_touch --sanitize
+      - name: Check all five Boot 140 input trees without running peer build scripts
+        working-directory: device
+        run: python3 -m tools.board_layers --fetch
+      - name: Check same-frame conversion from the 7S Pro against O80 bytes
+        working-directory: device
+        run: python3 -m tools.violin_replay --fetch --sanitize
       - name: Compare synthetic input, display and RAM with pinned Ultra projects
         working-directory: device
         run: |
