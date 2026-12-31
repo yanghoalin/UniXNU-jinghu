@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
-import tempfile
 from pathlib import Path
 
 from . import kernel_logic
+from .index_tree import temporary_index
 from .sources import REPOS, SOC
 from .stage_os import OS_PATCHES, TOTAL_PATCHES
 from .validation import require
@@ -25,7 +24,7 @@ def candidates(git, folder):
             git("apply", "--cached", "--check", "--whitespace=nowarn", folder / name)
             result[name] = "clean"
         except subprocess.CalledProcessError as exc:
-            if "patch failed:" not in exc.stderr and "does not apply" not in exc.stderr:
+            if b"patch failed:" not in exc.stderr and b"does not apply" not in exc.stderr:
                 raise
             result[name] = "context conflict"
     require(len(result) == 10, "O1 patch list drift")
@@ -36,39 +35,18 @@ def verify_patch_stack(status, out):
     repo = REPOS / "xnu"
     revision = status["board"]["os"]["xnu_revision"]
     series = [Path(p) for p in status["patch_order"]]
-    require(len(series) == len(set(series)) == TOTAL_PATCHES, "Incomplete, changed or duplicate patch stack")
+    require(
+        len(series) == len(set(series)) == TOTAL_PATCHES, "Incomplete, changed or duplicate patch stack"
+    )
     folder = SOC / "patches/xnu"
     soc_patches = [p for p in series if p.parent == folder]
     require(len(soc_patches) == 1 and soc_patches[0].name.startswith("05-"), "O1 patch selection")
-    with tempfile.TemporaryDirectory(dir=out) as td:
-        temp = Path(td).resolve()
-        objects = temp / "objects"
-        objects.mkdir()
-        base = subprocess.check_output(
-            ["git", "-C", repo, "rev-parse", "--absolute-git-dir"], text=True
-        ).strip()
-        env = dict(
-            os.environ,
-            GIT_INDEX_FILE=str(temp / "index"),
-            GIT_OBJECT_DIRECTORY=str(objects),
-            GIT_ALTERNATE_OBJECT_DIRECTORIES=str(Path(base) / "objects"),
-            LC_ALL="C",
-        )
+    with temporary_index(repo, revision) as raw_git:
 
         def git(*args):
-            cmd = ["git", "-C", repo, "-c", "core.autocrlf=false", *args]
-            return subprocess.run(
-                cmd,
-                capture_output=True,
-                env=env,
-                check=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            ).stdout.strip()
+            return raw_git(*args).decode("utf8", "replace").strip()
 
         require(git("rev-parse", "HEAD") == revision, "XNU base does not match this OS")
-        git("read-tree", revision)
         for ix, patch in enumerate(series, 1):
             if patch == soc_patches[0]:
                 review = candidates(git, folder)
@@ -78,7 +56,10 @@ def verify_patch_stack(status, out):
                 raise ValueError(f"Patch {ix}/{len(series)} {patch.name}: {exc.stderr}") from exc
         changed = git("diff", "--cached", "--name-only", revision)
         tree = git("write-tree")
-        require(tree == EXPECTED_TREE, f"Patched XNU tree changed: {tree}, files: {len(changed.splitlines())}")
+        require(
+            tree == EXPECTED_TREE,
+            f"Patched XNU tree changed: {tree}, files: {len(changed.splitlines())}",
+        )
 
         def read(path):
             return git("show", ":" + path)

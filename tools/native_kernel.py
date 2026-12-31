@@ -290,7 +290,14 @@ def main():
         action="store_true",
         help="Also compile isolated I/O objects and compare imports",
     )
-    parser.add_argument("--board-link", action="store_true", help="Relocatable O80 display and touch comparison")
+    parser.add_argument(
+        "--board-link", action="store_true", help="Relocatable O80 display and touch comparison"
+    )
+    parser.add_argument(
+        "--boot140-pmap",
+        action="store_true",
+        help="Compare the exact Boot 140 memory-map source without enlarging the RAM window",
+    )
     parser.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1))
     args = parser.parse_args()
     if args.jobs < 1:
@@ -315,8 +322,16 @@ def main():
     if args.driver_objects:
         io_report.write_text('{"compiled": false}\n', encoding="utf8")
     ctx, modules, plan = prepare(args.jobs, args.profile)
+    if args.boot140_pmap:
+        from . import o80_pmap
+        from .upstream import cli
+
+        plan["boot140_pmap"] = o80_pmap.add_to_plan(ctx, modules, cli.patches.plan, OUT)
+        plan["patches"] += 1
     print("Native kernel plan:", json.dumps(plan, sort_keys=True), flush=True)
     extra = link(ctx, modules, args.profile) if args.link else {}
+    if args.link and args.boot140_pmap:
+        extra["built_pmap_sha256"] = o80_pmap.verify_build(ctx.tree)
     result = {**base, **plan, **extra, "status": "passed", "xnu_linked": args.link}
     encoded = json.dumps(result, indent=2, sort_keys=True)
     temp = report.with_suffix(".tmp")

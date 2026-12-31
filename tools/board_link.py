@@ -13,6 +13,8 @@ from .macho_symbols import compare, read_symbols
 from .validation import require
 
 CALLBACK = b"_native_legacy_gpu_complete"
+OFFER = b"_native_legacy_gpu_offer"
+HANDOFF = b"_native_gop_gpu_offer"
 COPY = b"_jinghu_fastfb_copy"
 REFRESH = b"_jinghu_oled_set_refresh"
 TOUCH = b"_native_touch_probe"
@@ -20,9 +22,13 @@ KICK = b"_jinghu_dvfs_touch_kick"
 PERF = "ed34d1821410d4c2613beb9620f61668dcc1347868ef72443b808ffcfe024bcc"
 DRIVER = "1d4021112442251b7ac1ae3570826ed038bd211e03305c21b2ff1a536a644e8a"
 TOUCH_CORE = "71e3fafcbf529312db1556ae1bd738d87bd66ff1845e6d70b157dc2578aee121"
+PROBE = "a6ba9872169de8cf7feb2d8ef645b0fd992bc1c1d3b99876982882f212faf1f5"
+LID = "ac6724dfe1c7b280fa59cb749b72d24671df3df791faae8291a189dc151f51c9"
 
 
 def samples(folder):
+    for name, digest in [("LegacyDisplayProbe.cpp", PROBE), ("LidClamshell.h", LID)]:
+        (folder / name).write_bytes(boot140.blob(display_abi.SHENG, "package/" + name, digest))
     for name, digest in [
         ("JinghuDisplay/JinghuDisplayPerf.cpp", PERF),
         ("JinghuTouch/JinghuGoodixTouch.cpp", DRIVER),
@@ -35,6 +41,7 @@ def samples(folder):
         "o80": folder / display_abi.LEGACY,
         "refresh": folder / "JinghuDisplayPerf.cpp",
         "touch": folder / "JinghuGoodixTouch.cpp",
+        "probe": folder / "LegacyDisplayProbe.cpp",
     }
 
 
@@ -46,6 +53,8 @@ def validate_edges(objects):
     edges = (
         ("presenter", "reference", CALLBACK, False),
         ("presenter", "o80", CALLBACK, False),
+        ("o80", "probe", OFFER, False),
+        ("probe", "presenter", HANDOFF, False),
         ("o80", "refresh", COPY, True),
         ("o80", "refresh", REFRESH, True),
         ("touch", "refresh", KICK, True),
@@ -64,7 +73,7 @@ def inspect_group(kernel, linked):
     # A relocatable link may leave external dependencies. Keep every required name accounted for.
     required = linked.needed - kernel.defined
     remaining_weak = linked.weak - kernel.defined
-    expected = {CALLBACK, COPY, REFRESH, TOUCH, KICK}
+    expected = {CALLBACK, COPY, REFRESH, TOUCH, KICK, OFFER, HANDOFF}
     require(
         expected <= linked.defined and not expected & (linked.needed | linked.weak), "Board definitions"
     )
@@ -144,7 +153,7 @@ def inspect_board(tree, native, recipe):
             print("Board object", name, json.dumps(reports[name]), flush=True)
         edges = validate_edges(objects)
         dest = folder / "jinghu-display-touch.o"
-        inputs = [outputs[name] for name in ("presenter", "o80", "refresh", "touch")]
+        inputs = [outputs[name] for name in ("presenter", "o80", "refresh", "touch", "probe")]
         run(
             [
                 "xcrun",
@@ -166,10 +175,18 @@ def inspect_board(tree, native, recipe):
         data = dest.read_bytes()
         merged = read_symbols(data, 1)
         require(merged.deployment == reference.deployment, "Relocatable link target")
+        parts = [objects[name] for name in ("presenter", "o80", "refresh", "touch")]
+        original = frozenset.union(*(obj.needed for obj in parts)) - kernel.defined
+        original -= frozenset.union(*(obj.defined for obj in parts))
+        after = merged.needed - kernel.defined
+        supplied = original & objects["probe"].defined - after
+        require(OFFER in supplied, "Missing frame handoff")
         result = {
             "abi": abi,
             "objects": reports,
             "edges": edges,
+            "probe_supplied": sorted(map(label, supplied)),
+            "new_imports": sorted(map(label, after - original)),
             "group": {
                 "file_bytes": len(data),
                 "sha256": sha256(data).hexdigest(),

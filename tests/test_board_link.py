@@ -21,13 +21,14 @@ class BoardLink(unittest.TestCase):
 
     def test_check_direct_edges(self):
         graph = {
-            "presenter": obj(imports=[link.CALLBACK]),
+            "presenter": obj([link.HANDOFF], imports=[link.CALLBACK]),
             "reference": obj([link.CALLBACK]),
-            "o80": obj([link.CALLBACK], weak=[link.COPY, link.REFRESH]),
+            "o80": obj([link.CALLBACK], [link.OFFER], weak=[link.COPY, link.REFRESH]),
+            "probe": obj([link.OFFER], [link.HANDOFF]),
             "touch": obj([link.TOUCH], weak=[link.KICK]),
             "refresh": obj([link.COPY, link.REFRESH, link.KICK]),
         }
-        self.assertEqual(len(link.validate_edges(graph)), 5)
+        self.assertEqual(len(link.validate_edges(graph)), 7)
         for name in graph:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 link.validate_edges({**graph, name: obj()})
@@ -35,7 +36,15 @@ class BoardLink(unittest.TestCase):
             link.validate_edges({**graph, "presenter": obj(weak=[link.CALLBACK])})
 
     def test_group_still_requires_external_code(self):
-        exports = [link.CALLBACK, link.COPY, link.REFRESH, link.TOUCH, link.KICK]
+        exports = [
+            link.CALLBACK,
+            link.COPY,
+            link.REFRESH,
+            link.TOUCH,
+            link.KICK,
+            link.OFFER,
+            link.HANDOFF,
+        ]
         kernel = obj([b"_k"])
         missing = [b"_k", b"_native_legacy_unknown", b"__Z22IOMobileFramebufferLegacy", b"_other"]
         report = link.inspect_group(kernel, obj(exports, missing, [b"_may"]))

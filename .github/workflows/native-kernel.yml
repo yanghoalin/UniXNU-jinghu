@@ -15,6 +15,10 @@ on:
       - 'tools/boot140.py'
       - 'tools/display_abi.py'
       - 'tools/board_link.py'
+      - 'tools/index_tree.py'
+      - 'tools/o80_pmap.py'
+      - 'tools/board_series.py'
+      - 'tests/test_board_series.py'
       - 'tests/test_board_link.py'
       - 'tools/storage_init.py'
       - 'tools/init_map.py'
@@ -88,18 +92,20 @@ jobs:
           python3 -m unittest discover -s tests -p test_native_kernel.py
           python3 -m unittest discover -s tests -p test_driver_objects.py
           python3 -m unittest discover -s tests -p test_board_link.py
+          python3 -m unittest discover -s tests -p test_board_series.py
           python3 -m unittest discover -s tests -p test_storage_init.py
           python3 tools/sources.py --kernel-only
           python3 -m unittest discover -s tests -p test_linked_copy.py
           python3 -m unittest discover -s tests -p test_storage_init.py
           python3 -m tools.peer_inputs --ultra-only
           python3 -m tools.display_abi --fetch
-          python3 -m tools.native_kernel --link-interop
+          python3 -m tools.board_series
+          python3 -m tools.native_kernel --link-interop --boot140-pmap
       - name: Build and inspect the native ARM64e executable
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 -u -m tools.native_kernel --link --link-interop --driver-objects --board-link -j 3
+          python3 -u -m tools.native_kernel --link --link-interop --driver-objects --board-link --boot140-pmap -j 3
           echo '### Diagnostic XNU link with storage classes, Goodix THP and O80Blit' >> "$GITHUB_STEP_SUMMARY"
           echo 'Class registration and constructor order are not validated for boot.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No extensions prelinked. No image, device access or boot test.' >> "$GITHUB_STEP_SUMMARY"
