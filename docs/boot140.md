@@ -43,7 +43,16 @@ python -X utf8 -m tools.peer_inputs --ultra-only
 python -X utf8 -m tools.native_kernel --link-interop --boot140-pmap
 ```
 
-最后一条只生成 175 项构建计划和 `build/o80-pmap/dual-bank-delta.patch`。默认 174 项仍能单独复现。该文件是从上游输入生成的差异，不作为原创 MIT 代码分发。对方 185 项的重放只检查构建输入，不编译其整套系统。
+最后一条只生成 175 项构建计划和 `build/o80-pmap/dual-bank-delta.patch`。默认 174 项仍能单独复现。该文件是从上游输入生成的差异，不作为原创 MIT 代码分发。对方 185 项的重放只检查构建输入，不编译其整套系统。可另查[本项目 175 项的实际内核构建](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52931585723)和[两种 Linux 架构的对照结果](https://github.com/yanghoalin/UniXNU-jinghu/actions/runs/52933235925)。
+
+## 内存数字为何不一致
+
+| 来源 | 记录的数字 | 解释范围 |
+|---|---|---|
+| 本机同版本原厂包，合并后的静态设备树 | 3 + 4 + 1 GiB | 静态描述共 8 GiB，无法代表开机后可用内存 |
+| 本机此前的安卓只读记录 | `MemTotal` 为 11,837,944 KiB | 操作系统可见容量，缺物理地址和对应的同次启动内存表 |
+| 对方设备树注释，OS4.0.5.0 | 3 + 8 + 1 GiB | 作者描述的三段物理内存。实际给 XNU 的设备树主段为 8 GiB 减 8 KiB |
+| 对方板级参数和移植记录 | 主窗口请求 8,000 MiB，另加外部区间，报告总计约 9.35 GiB | 窗口大小是请求值，最终接纳量需另查。不能把 8,000 MiB 与 9.35 GiB 相加 |
 
 本项目保留 3 GiB 离线窗口。即使源码逐字节相同，还需要同一启动周期的 EFI 内存表、排除项与实际接纳的外部区间，才能验证容量、缓存一致性和多核稳定性。安卓可见内存、原厂静态设备树、作者使用的两段内存要分别记录。
 
